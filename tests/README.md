@@ -1,0 +1,34 @@
+# Leitura local de documentos
+
+Execute `node tests/test_document_ocr.cjs` com Node.js. Os testes usam apenas
+documentos sintéticos, sem API, banco de dados ou imagens pessoais.
+
+Cobertura: leitura dos campos da CNH, CPF inválido, tentativas adicionais na
+CNH completa e na página inteira, extração direta de PDF digital, dados do
+CRLV, reaproveitamento do motor, limpeza da restrição de caracteres do CPF,
+recuperação após falha e troca de arquivo durante uma leitura.
+
+## Validação em navegador — 04/12/2026
+
+Teste isolado em Chrome, com o mesmo PDF de CNH antes e depois da mudança:
+
+| Cenário | Tempo observado |
+| --- | --- |
+| Código anterior, primeira / segunda leitura | 33,1 s / 24,9 s |
+| Otimizado, primeira / segunda leitura | 5,7 s / 3,2 s |
+| Otimizado, formulário completo desktop / viewport móvel | 4,6 s / 4,9 s |
+| CNH como imagem, viewport móvel, primeira / segunda leitura | 8,4 s / 6,9 s |
+
+Nome e CPF conferiram na versão final. O CRLV sintético preencheu placa e
+marca/modelo reutilizando o motor da CNH. Os tempos dependem do equipamento,
+do download inicial do motor e da qualidade do arquivo. A viewport móvel
+não representa o desempenho de um celular físico.
+
+O teste por imagem também identificou dois problemas anteriores: o recorte
+inicial podia cortar a primeira letra do nome, e juntar todos os números
+do texto podia produzir um CPF aparente a partir de datas. A leitura agora
+começa pela imagem completa e a busca de CPF preserva os limites dos campos.
+
+As métricas em `window.documentOcrTimings` registram apenas tempos, quantidade
+de passagens e reutilização do motor, sem dados extraídos ou imagens.
+O motor é encerrado após 90 segundos de inatividade ou ao sair da página.

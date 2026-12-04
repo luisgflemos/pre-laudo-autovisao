@@ -644,8 +644,62 @@ function cropCanvas(src,x,y,w,h,scale=2){
   c.width=Math.round(w*scale);c.height=Math.round(h*scale);
   ctx.imageSmoothingEnabled=true;ctx.drawImage(src,x,y,w,h,0,0,c.width,c.height);return enhanceCanvas(c);
 }
-async function recognizeWith(worker,source){let r=await worker.recognize(source,{rotateAuto:true});return r.data.text||''}
-async function recognizeData(worker,source){let r=await worker.recognize(source,{rotateAuto:true});return r.data}
+// One Portuguese worker for document reads. Serialize jobs so a CPF whitelist
+// cannot leak into another document, and discard results from replaced files.
+let documentOcrWorker=null,documentOcrQueue=Promise.resolve(),documentOcrJob=null,documentOcrIdle=null;
+const documentOcrVersions={CNH:0,CRLV:0};
+function discardDocumentOcrWorker(){
+  clearTimeout(documentOcrIdle);
+  let worker=documentOcrWorker;documentOcrWorker=null;
+  if(worker)worker.terminate().catch(()=>{});
+}
+function queueDocumentRead(kind,task){
+  const version=++documentOcrVersions[kind],queuedAt=performance.now();
+  const current=()=>documentOcrVersions[kind]===version;
+  const job=documentOcrQueue.then(async()=>{
+    if(!current())return;
+    clearTimeout(documentOcrIdle);
+    const started=performance.now();
+    documentOcrJob={kind,current,preparationMs:0,setupMs:0,recognitionMs:0,passes:0,reusedWorker:false,source:'ocr'};
+    try{return await task(current)}
+    finally{
+      const {current:_,startedAt:__,...metrics}=documentOcrJob;
+      if(current()){
+        window.documentOcrTimings=window.documentOcrTimings||{};
+        window.documentOcrTimings[kind]={...metrics,queueMs:Math.round(started-queuedAt),totalMs:Math.round(performance.now()-started)};
+      }
+      documentOcrJob=null;
+      documentOcrIdle=setTimeout(discardDocumentOcrWorker,90000);
+    }
+  });
+  documentOcrQueue=job.catch(()=>{});
+  return job;
+}
+async function getDocumentOcrWorker(){
+  const started=performance.now();
+  documentOcrJob.preparationMs=Math.round(started-documentOcrJob.startedAt);
+  documentOcrJob.reusedWorker=!!documentOcrWorker;
+  if(!documentOcrWorker){
+    documentOcrWorker=await Tesseract.createWorker('por',1,{logger:m=>{
+      if(!documentOcrJob?.current())return;
+      let e=$(documentOcrJob.kind==='CNH'?'#ocrprog':'#crlvprog');
+      if(e&&m.progress!=null)e.textContent=(m.status||'OCR')+' · '+Math.round(m.progress*100)+'%';
+    }});
+  }
+  await documentOcrWorker.setParameters({tessedit_char_whitelist:''});
+  documentOcrJob.setupMs+=Math.round(performance.now()-started);
+  return documentOcrWorker;
+}
+window.addEventListener('pagehide',discardDocumentOcrWorker);
+async function recognizeData(worker,source){
+  const started=performance.now();
+  try{let r=await worker.recognize(source,{rotateAuto:true});return r.data}
+  finally{if(documentOcrJob){documentOcrJob.passes++;documentOcrJob.recognitionMs+=Math.round(performance.now()-started)}}
+}
+async function recognizeWith(worker,source){return (await recognizeData(worker,source)).text||''}
+function cnhReadComplete(best){
+  return plausiblePersonName(sanitizePersonNameLine(best.name))&&!!best.cpf&&cpfValid(best.cpf);
+}
 
 function cropRel(src,x,y,w,h,scale=1){
   return cropCanvas(src,Math.round(src.width*x),Math.round(src.height*y),
@@ -717,12 +771,13 @@ function extractMrzName(text){
   return candidates[0]||'';
 }
 function extractCpfAggressive(text){
-  let direct=extractCPF(text); if(direct&&cpfValid(direct))return direct;
+  // Keep separators and field boundaries: concatenated dates/document numbers
+  // can accidentally form an unrelated number with a valid CPF checksum.
   let norm=(text||'').toUpperCase()
-    .replace(/[OQ]/g,'0').replace(/[IL|]/g,'1').replace(/S/g,'5').replace(/B/g,'8')
-    .replace(/[^0-9]/g,'');
-  for(let i=0;i<=norm.length-11;i++){
-    let c=norm.slice(i,i+11); if(cpfValid(c))return c;
+    .replace(/[OQ]/g,'0').replace(/[IL|]/g,'1').replace(/S/g,'5').replace(/B/g,'8');
+  let candidates=norm.match(/\b\d{3}[. \t]?\d{3}[. \t]?\d{3}[- \t]?\d{2}\b/g)||[];
+  for(let candidate of candidates){
+    let c=candidate.replace(/\D/g,'');if(cpfValid(c))return c;
   }
   return '';
 }
@@ -755,7 +810,7 @@ function findNameAnchor(data){
 function roiBelowAnchor(src,b){
   let ah=Math.max(10,b.y1-b.y0),x0=Math.max(0,b.x0-ah*.25),x1=Math.min(src.width,Math.max(b.x1+ah*8,src.width*.82));
   let y0=Math.max(0,b.y1-ah*.10),y1=Math.min(src.height,b.y1+ah*2.6);
-  return cropCanvas(src,Math.round(x0),Math.round(y0),Math.round(x1-x0),Math.round(y1-y0),4.0);
+  return cropCanvas(src,Math.round(x0),Math.round(y0),Math.round(x1-x0),Math.round(y1-y0),Math.min(4,1800/Math.max(1,x1-x0)));
 }
 function sanitizePersonNameLine(x){
   x=(x||'').toUpperCase().replace(/\s+/g,' ').trim();
@@ -772,6 +827,16 @@ function bestNameFromAnchoredRoi(text){
   lines=lines.filter(x=>!/NOME|SOBRENOME|HABILITA|NASCIMENTO|VALIDADE|CPF/i.test(x));
   lines.sort((a,b)=>b.length-a.length);
   return lines[0]||'';
+}
+function nameFromAnchoredData(data,anchor){
+  const height=Math.max(10,anchor.y1-anchor.y0);
+  const lines=(data.lines||[]).filter(line=>{
+    const b=line.bbox;
+    return b&&line.confidence>=85&&b.y1>anchor.y1&&b.y0>=anchor.y0&&
+      b.y0<anchor.y1+height*2.6&&Math.abs(b.x0-anchor.x0)<height*2;
+  }).sort((a,b)=>a.bbox.y0-b.bbox.y0);
+  for(const line of lines){const name=bestNameFromAnchoredRoi(line.text);if(name)return name}
+  return '';
 }
 function extractPhysicalCnhName(text){
   let raw=(text||'').split(/\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
@@ -800,7 +865,9 @@ function extractPhysicalCnhCpf(text){
   }
   return extractCpfAggressive(text);
 }
-async function runCnhOCR(file){
+function runCnhOCR(file){return queueDocumentRead('CNH',current=>readCnhDocument(file,current))}
+async function readCnhDocument(file,current){
+  documentOcrJob.startedAt=performance.now();
   let st=$('#cnhstatus');st.classList.remove('hidden');
   let nativeText='',sources=[],pdf=null;
   try{
@@ -811,10 +878,13 @@ async function runCnhOCR(file){
       nativeText=await pdfNativeText(pdf);
       let parsed=parseCnhText(nativeText);
       if(parsed.ok){
+        if(!current())return;
+        documentOcrJob.source='pdf-text';documentOcrJob.preparationMs=Math.round(performance.now()-documentOcrJob.startedAt);
         $('#driver').value=parsed.name.toUpperCase();$('#cpf').value=cpfFmt(parsed.cpf);
         st.innerHTML='<b style="color:#18743B">LEITURA CONCLUÍDA</b><br><small>Nome e CPF extraídos diretamente do PDF. Confira os campos abaixo.</small>';return;
       }
-      let page=await pdf.getPage(1),vp=page.getViewport({scale:4});
+      let page=await pdf.getPage(1),size=page.getViewport({scale:1});
+      let vp=page.getViewport({scale:Math.min(4,2400/Math.max(size.width,size.height))});
       let canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
       canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);
       await page.render({canvasContext:ctx,viewport:vp}).promise;
@@ -823,28 +893,29 @@ async function runCnhOCR(file){
       let front=detectDigitalCnhFront(canvas);
       sources.push(front);
       // Keep the full page only as CPF fallback; never use it to infer Nome.
-      sources.push(enhanceCanvas(canvas));
+      sources.push(canvas); // Enhance the whole page only if the targeted read fails.
     }else{
       let bmp=await createImageBitmap(file),c=document.createElement('canvas'),ctx=c.getContext('2d');
       let max=3000,scale=Math.min(1,max/Math.max(bmp.width,bmp.height));
       c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);ctx.drawImage(bmp,0,0,c.width,c.height);
-      // Mobile-photo pipeline:
-      // 1) full image, 2) detected/document-like central region, 3) upper identification region.
+      // Locate labels in the full photo first. A guessed central crop can cut
+      // off the first letters of a name or remove the CPF field altogether.
       let full=enhanceCanvas(c);
-      let doc=cropRel(c,.10,.19,.82,.66,2.0);
-      let ident=cropRel(doc,.12,.08,.82,.36,2.4);
-      sources=[ident,doc,full];
+      let doc;
+      sources=[()=>full,()=>doc||(doc=cropRel(c,.10,.19,.82,.66,2.0)),()=>cropRel(doc,.12,.08,.82,.36,2.4)];
     }
   }catch(e){
+    if(!current())return;
     st.innerHTML='<b style="color:#A81D25">NÃO FOI POSSÍVEL PREPARAR O DOCUMENTO</b><br><small>Tente outra imagem/PDF ou preencha manualmente.</small>';return;
   }
+  if(!current())return;
   if(typeof Tesseract==='undefined'){
     st.innerHTML='<b style="color:#A81D25">OCR INDISPONÍVEL</b><br><small>Abra o protótipo com internet para carregar o motor OCR.</small>';return;
   }
   st.innerHTML='<b>LENDO CNH...</b><br><small id="ocrprog">Preparando OCR</small>';
   let worker;
   try{
-    worker=await Tesseract.createWorker('por',1,{logger:m=>{let e=$('#ocrprog');if(e&&m.progress!=null)e.textContent=(m.status||'OCR')+' · '+Math.round(m.progress*100)+'%'}});
+    worker=await getDocumentOcrWorker();
     let best={name:'',cpf:'',ok:false},combined=nativeText;
     let e=$('#ocrprog');
     if(file.type==='application/pdf'){
@@ -864,43 +935,49 @@ async function runCnhOCR(file){
       best.cpf=extractCpfAggressive(cpfText);
       await worker.setParameters({tessedit_char_whitelist:''});
 
-      // Second pass over the complete CNH. This also captures the machine-readable
-      // name line present in newer digital CNH PDFs.
-      if(e)e.textContent='Confirmando dados na CNH completa...';
-      let cardText=await recognizeWith(worker,card);
-      combined+='\n'+cardText;
-      if(!best.name||!plausiblePersonName(best.name)){
-        best.name=extractMrzName(cardText)||extractPhysicalCnhName(cardText)||'';
-      }
-      if(!best.cpf||!cpfValid(best.cpf)){
-        best.cpf=extractCpfAggressive(cardText);
+      // Read the complete card only when a targeted field is still missing.
+      if(!cnhReadComplete(best)){
+        if(e)e.textContent='Confirmando dados na CNH completa...';
+        let cardText=await recognizeWith(worker,card);
+        combined+='\n'+cardText;
+        if(!best.name||!plausiblePersonName(best.name)){
+          best.name=extractMrzName(cardText)||extractPhysicalCnhName(cardText)||'';
+        }
+        if(!best.cpf||!cpfValid(best.cpf)){
+          best.cpf=extractCpfAggressive(cardText);
+        }
       }
 
-      // Whole-page pass: MRZ is authoritative for the name whenever available.
-      // Visual ROI remains fallback only.
-      if(e)e.textContent='Validando nome pela zona legível por máquina...';
-      let fullText=await recognizeWith(worker,sources[1]);
-      combined+='\n'+fullText;
-      let mrzName=extractMrzName(fullText);
-      if(mrzName)best.name=mrzName;
+      // The full page and MRZ are the last fallback for incomplete reads.
+      if(!cnhReadComplete(best)){
+        if(e)e.textContent='Validando dados na página completa...';
+        let fullText=await recognizeWith(worker,enhanceCanvas(sources[1]));
+        combined+='\n'+fullText;
+        let mrzName=extractMrzName(fullText);
+        if(mrzName)best.name=mrzName;
 
-      if(!best.cpf||!cpfValid(best.cpf)){
-        if(e)e.textContent='Confirmando CPF na página completa...';
-        best.cpf=extractCpfAggressive(fullText);
+        if(!best.cpf||!cpfValid(best.cpf)){
+          if(e)e.textContent='Confirmando CPF na página completa...';
+          best.cpf=extractCpfAggressive(fullText);
+        }
       }
     }else{
       // Photo: locate the printed "NOME E SOBRENOME" label first.
       // The person's name is accepted only from a ROI geometrically anchored below that label.
       for(let i=0;i<sources.length;i++){
+        if(!current())return;
+        let source=sources[i]();
         if(e)e.textContent='Localizando “NOME E SOBRENOME” · etapa '+(i+1)+' de '+sources.length;
-        let data=await recognizeData(worker,sources[i]);combined+='\n'+(data.text||'');
+        let data=await recognizeData(worker,source);combined+='\n'+(data.text||'');
         let anchorBox=findNameAnchor(data);
         if(anchorBox&&!best.name){
-          let nameRoi=roiBelowAnchor(sources[i],anchorBox);
-          if(e)e.textContent='Lendo somente o campo abaixo de “NOME E SOBRENOME”...';
-          let nameText=await recognizeWith(worker,nameRoi);
-          let nm=bestNameFromAnchoredRoi(nameText);
-          if(nm)best.name=nm;
+          best.name=nameFromAnchoredData(data,anchorBox);
+          if(!best.name){
+            let nameRoi=roiBelowAnchor(source,anchorBox);
+            if(e)e.textContent='Lendo somente o campo abaixo de “NOME E SOBRENOME”...';
+            let nameText=await recognizeWith(worker,nameRoi);
+            best.name=bestNameFromAnchoredRoi(nameText);
+          }
         }
         let cp=extractPhysicalCnhCpf(data.text||'');
         if(cp&&cpfValid(cp))best.cpf=cp;
@@ -908,14 +985,15 @@ async function runCnhOCR(file){
       }
     }
     best.name=sanitizePersonNameLine(best.name);best.ok=!!(plausiblePersonName(best.name)&&!/\d/.test(best.name)&&best.cpf&&cpfValid(best.cpf));
-    await worker.terminate();
+    if(!current())return;
     if(best.name&&plausiblePersonName(best.name))$('#driver').value=best.name.toUpperCase();else $('#driver').value='';
     if(best.cpf)$('#cpf').value=cpfFmt(best.cpf);
-    if(best.ok)st.innerHTML='<b style="color:#18743B">LEITURA CONCLUÍDA</b><br><small>'+(file.type==='application/pdf'?'Nome identificado (priorizando MRZ quando disponível)':'Nome identificado no campo padronizado da CNH fotografada')+' e CPF validado matematicamente. Confira os campos abaixo.</small>';
+    if(best.ok)st.innerHTML='<b style="color:#18743B">LEITURA CONCLUÍDA</b><br><small>Nome identificado na CNH e CPF validado matematicamente. Confira os campos abaixo.</small>';
     else if(best.cpf&&cpfValid(best.cpf))st.innerHTML='<b style="color:#151415">CPF VALIDADO · NOME NÃO IDENTIFICADO</b><br><small>O CPF foi validado. O campo Nome não foi lido com segurança na região padronizada da CNH e foi deixado em branco.</small>';
     else st.innerHTML='<b style="color:#151415">CONFERÊNCIA NECESSÁRIA</b><br><small>O documento foi analisado, mas Nome e CPF não foram identificados com segurança. Confira/corrija abaixo.</small>';
   }catch(err){
-    if(worker)try{await worker.terminate()}catch(_){}
+    discardDocumentOcrWorker();
+    if(!current())return;
     st.innerHTML='<b style="color:#A81D25">NÃO FOI POSSÍVEL LER A CNH</b><br><small>Tente outra foto/PDF ou preencha Nome e CPF manualmente.</small>';
   }
 }
@@ -963,9 +1041,11 @@ async function pdfNativeTextForCrlv(pdf){
   // Preserve item order with line breaks; enough for anchor/value parsing on digital CRLV.
   return tc.items.map(i=>i.str).filter(Boolean).join('\n');
 }
-async function runCrlvOCR(file){
+function runCrlvOCR(file){return queueDocumentRead('CRLV',current=>readCrlvDocument(file,current))}
+async function readCrlvDocument(file,current){
+  documentOcrJob.startedAt=performance.now();
   let st=$('#crlvstatus'); if(!st)return; st.classList.remove('hidden');
-  st.innerHTML='<b>LENDO CRLV...</b><br><small>Localizando Placa e Marca / Modelo.</small>';
+  st.innerHTML='<b>LENDO CRLV...</b><br><small id="crlvprog">Localizando Placa e Marca / Modelo.</small>';
   let f={plate:'',brandModel:'',brand:'',model:''},source=file;
   try{
     if(file.type==='application/pdf'){
@@ -975,23 +1055,27 @@ async function runCrlvOCR(file){
 
       // Render only if native text did not resolve both target fields.
       if(!f.plate||!f.brandModel){
-        let pg=await pdf.getPage(1),vp=pg.getViewport({scale:3.5});
+        let pg=await pdf.getPage(1),size=pg.getViewport({scale:1});
+        let vp=pg.getViewport({scale:Math.min(3.5,2400/Math.max(size.width,size.height))});
         let c=document.createElement('canvas'),cx=c.getContext('2d');
         c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
         await pg.render({canvasContext:cx,viewport:vp}).promise;source=c;
       }
     }
 
+    if(!current())return;
     if((!f.plate||!f.brandModel)){
       if(typeof Tesseract==='undefined'){
         st.innerHTML='<b style="color:#A81D25">OCR INDISPONÍVEL</b>';return;
       }
-      let worker=await Tesseract.createWorker('por');
-      let txt=await recognizeWith(worker,source);await worker.terminate();
+      let worker=await getDocumentOcrWorker();
+      let txt=await recognizeWith(worker,source);
       let o=extractCrlvFields(txt);
       if(!f.plate)f.plate=o.plate;
       if(!f.brandModel){f.brandModel=o.brandModel;f.brand=o.brand;f.model=o.model}
-    }
+    }else{documentOcrJob.source='pdf-text';documentOcrJob.preparationMs=Math.round(performance.now()-documentOcrJob.startedAt)}
+
+    if(!current())return;
 
     let plateEl=$('#plate');if(plateEl&&f.plate)plateEl.value=f.plate;
 
@@ -1017,6 +1101,8 @@ async function runCrlvOCR(file){
       st.innerHTML='<b style="color:#151415">CONFERÊNCIA NECESSÁRIA</b><br><small>Não consegui identificar Placa e Marca / Modelo com segurança.</small>';
     }
   }catch(err){
+    discardDocumentOcrWorker();
+    if(!current())return;
     st.innerHTML='<b style="color:#A81D25">NÃO FOI POSSÍVEL LER O CRLV</b>';
   }
 }

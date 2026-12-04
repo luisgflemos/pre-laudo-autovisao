@@ -1,0 +1,75 @@
+// Run with: node tests/test_document_ocr.cjs
+// Synthetic documents only. No API, production database, or personal documents.
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const assert=require('node:assert/strict');
+const html=fs.readFileSync(path.join(__dirname,'../Pre_Laudo_Auto_Visao_v370_Precos_ERP.html'),'utf8');
+const code=html.slice(html.indexOf('function cpfValid('),html.indexOf("['#crlvcam','#crlvfile']"));
+const cpf='52998224725'; // Public example used only as synthetic checksum fixture.
+function fixture(){
+ const els={},responses=[];let creates=0,terminates=0,reads=0,whitelist='';
+ const canvas=()=>({width:100,height:100,getContext:()=>({drawImage(){}}),toDataURL:()=>''});
+ const element=()=>({value:'',innerHTML:'',textContent:'',style:{},classList:{remove(){},add(){}},appendChild(){},querySelector:()=>null});
+ for(const id of ['cnhstatus','crlvstatus','driver','cpf','plate','brandModel','brandq','modelq','cnhpreview','ocrprog','crlvprog'])els['#'+id]=element();
+ const page={getViewport:()=>({width:100,height:100}),render:()=>({promise:Promise.resolve()}),getTextContent:async()=>({items:[]})};
+ const context={performance,console,window:{addEventListener(){}},document:{querySelector:s=>els[s],createElement:tag=>tag==='canvas'?canvas():element()},
+  setTimeout:()=>1,clearTimeout(){},createImageBitmap:async()=>({width:100,height:100}),
+  Tesseract:{createWorker:async()=>{
+   creates++;return {setParameters:async p=>{whitelist=p.tessedit_char_whitelist},terminate:async()=>{terminates++},recognize:async()=>{
+    reads++;const response=responses.shift();if(response instanceof Error)throw response;
+    return {data:typeof response==='function'?await response():{text:response||''}};
+   }};
+  }}
+ };
+ context.$=s=>els[s];context.window.pdfjsLib={getDocument:()=>({promise:Promise.resolve({numPages:1,getPage:async()=>page})})};
+ vm.createContext(context);vm.runInContext(code,context);
+ // Geometry is covered by the real-browser benchmark; these tests exercise the
+ // queue, fallback decisions, validated values, errors and text-only PDF route.
+ context.detectDigitalCnhFront=canvas;context.cnhFixedRois=()=>({name:canvas(),cpf:canvas()});context.enhanceCanvas=x=>x;context.cropRel=canvas;
+ return {ctx:context,els,responses,page,stats:()=>({creates,terminates,reads,whitelist})};
+}
+const pdf={type:'application/pdf',arrayBuffer:async()=>new ArrayBuffer(0)};
+const image={type:'image/png'};
+(async()=>{
+ let f=fixture();f.responses.push('CONDUTOR DE TESTE',cpf);
+ await f.ctx.runCnhOCR(pdf);
+ assert.equal(f.els['#driver'].value,'CONDUTOR DE TESTE');assert.equal(f.els['#cpf'].value.replace(/\D/g,''),cpf);
+ assert.equal(f.stats().reads,2,'complete targeted fields skip expensive full-page OCR');
+ f.responses.push('PLACA ABC1D23\nMARCA / MODELO\nFIAT/UNO');await f.ctx.runCrlvOCR(image);
+ assert.equal(f.els['#plate'].value,'ABC1D23');assert.equal(f.els['#brandModel'].value,'FIAT/UNO');
+ assert.equal(f.stats().creates,1,'CNH and CRLV reuse one worker');assert.equal(f.stats().whitelist,'','CRLV must not inherit the CPF whitelist');
+
+ f=fixture();f.responses.push('', '', 'CONDUTOR<<DE<TESTE\n'+cpf);
+ await f.ctx.runCnhOCR(pdf);assert.equal(f.els['#driver'].value,'CONDUTOR DE TESTE');assert.equal(f.stats().reads,3,'partial targeted read falls back to the full card');
+ f=fixture();f.responses.push('', '', '', 'CONDUTOR<<DE<TESTE\n'+cpf);
+ await f.ctx.runCnhOCR(pdf);assert.equal(f.els['#driver'].value,'CONDUTOR DE TESTE');assert.equal(f.stats().reads,4,'unresolved card retains full-page fallback');
+
+ f=fixture();f.responses.push('CONDUTOR DE TESTE','00000000000','','');
+ await f.ctx.runCnhOCR(pdf);assert(!f.els['#cnhstatus'].innerHTML.includes('LEITURA CONCLUÍDA'),'invalid CPF cannot be marked as a successful read');
+ assert.equal(f.ctx.extractCpfAggressive('15/08/2022 15/08/2032'),'','dates must not be combined into a checksum-valid CPF');
+ assert.equal(f.ctx.extractCpfAggressive('529.982.247-25'),cpf);
+ assert.equal(f.ctx.extractCpfAggressive('1529982247259'),'','do not take a CPF substring from a longer document number');
+ const anchor={x0:100,y0:100,x1:400,y1:120};
+ assert.equal(f.ctx.nameFromAnchoredData({lines:[{text:'[ CONDUTOR DE TESTE ) [ 20/09/2006 )',confidence:92,bbox:{x0:95,y0:121,x1:800,y1:150}}]},anchor),'CONDUTOR DE TESTE');
+ assert.equal(f.ctx.nameFromAnchoredData({lines:[{text:'NOME DO PAI',confidence:95,bbox:{x0:100,y0:500,x1:400,y1:520}}]},anchor),'','do not read a parent as the driver');
+
+ f=fixture();f.page.getTextContent=async()=>({items:['NOME','CONDUTOR DE TESTE','CPF',cpf].map(str=>({str}))});
+ await f.ctx.runCnhOCR(pdf);assert.equal(f.stats().creates,0,'native PDF text does not initialize OCR');assert.equal(f.els['#driver'].value,'CONDUTOR DE TESTE');
+ f.page.getTextContent=async()=>({items:['PLACA','ABC1D23','MARCA / MODELO','FIAT/UNO'].map(str=>({str}))});
+ await f.ctx.runCrlvOCR(pdf);assert.equal(f.stats().creates,0);assert.equal(f.els['#plate'].value,'ABC1D23');
+
+ f=fixture();f.responses.push(new Error('synthetic OCR failure'));
+ await f.ctx.runCnhOCR(pdf);assert(f.els['#cnhstatus'].innerHTML.includes('NÃO FOI POSSÍVEL'));assert.equal(f.stats().terminates,1);
+ f.responses.push('CONDUTOR DE TESTE',cpf);await f.ctx.runCnhOCR(pdf);assert.equal(f.stats().creates,2,'failed worker is replaced on retry');assert.equal(f.els['#driver'].value,'CONDUTOR DE TESTE');
+
+ f=fixture();let release,started;const entered=new Promise(r=>started=r),gate=new Promise(r=>release=r);
+ f.responses.push(async()=>{started();await gate;return {text:'CONDUTOR ANTIGO'}},cpf,'CONDUTOR ATUAL',cpf);
+ const old=f.ctx.runCnhOCR(pdf);await entered;
+ const fresh=f.ctx.runCnhOCR(pdf);release();await old;
+ assert.equal(f.els['#driver'].value,'','replaced file cannot fill stale data');await fresh;
+ assert.equal(f.els['#driver'].value,'CONDUTOR ATUAL');assert.equal(f.stats().creates,1);
+
+ f=fixture();const a=f.ctx.runCnhOCR(pdf),b=f.ctx.runCrlvOCR(image);
+ f.responses.push('CONDUTOR DE TESTE',cpf,'PLACA ABC1D23\nMARCA / MODELO\nFIAT/UNO');await Promise.all([a,b]);
+ assert.equal(f.els['#driver'].value,'CONDUTOR DE TESTE');assert.equal(f.els['#plate'].value,'ABC1D23');assert.equal(f.stats().creates,1);
+ console.log('PASS: CNH/CRLV, targeted read, fallbacks, invalid CPF, native PDF, worker reuse, error recovery and concurrent file replacement.');
+})().catch(e=>{console.error(e);process.exitCode=1});
