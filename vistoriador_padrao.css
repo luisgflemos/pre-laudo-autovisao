@@ -102,3 +102,20 @@ label[data-operator-field] .optional-mark{margin-left:0}
   .operator-brand .av-logo{width:150px}
   .step-progress li{font-size:12px;padding:8px 6px}
 }
+
+/* Comprovantes: ações e situação ocupam linhas distintas. */
+.pay-proof{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.pay-proof-actions{display:flex;flex-wrap:wrap;gap:8px;width:100%;min-width:0}
+.pay-proof-actions .pay-proof-btn{width:auto;flex:0 1 auto;min-width:112px}
+.pay-proof-status,.pay-cash-note{display:block;min-width:0;overflow-wrap:anywhere}
+.pay-proof .proof-read-box{width:100%;min-width:0;overflow-wrap:anywhere}
+/* Na conferência final, as ações vêm depois do resumo, sem cobrir valores. */
+#flow:has(#s4:not(.hidden))>.sticky{position:static}
+@media(max-width:600px){
+  .pay-proof-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pay-proof-actions .pay-proof-btn{width:100%;min-width:0}
+  .financial-grid{grid-template-columns:minmax(0,1fr)}
+  .financial-cell{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;border-right:0;border-bottom:1px solid var(--ui-line)}
+  .financial-cell small{min-height:0}
+  .financial-state>strong{font-size:18px;overflow-wrap:anywhere}
+}

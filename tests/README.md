@@ -60,3 +60,15 @@ levou 16,8–17,1 segundos no navegador isolado. A leitura direta levou
 nas viewports desktop e móvel, com placa e marca/modelo corretos e zero
 passagens pelo OCR. Isso não representa uma medição em celular físico.
 Fotos e PDFs digitalizados continuam dependendo do OCR local.
+
+## Arquivos de estilo e fechamento financeiro
+
+Execute `node tests/test_estilos.cjs` antes de publicar. O teste percorre as
+importações de CSS e fontes locais para detectar arquivos esquecidos no pacote.
+A cadeia do vistoriador depende de `vistoriador_compacto.css` e
+`vistoriador_interface.css`, além dos ajustes e do padrão visual final.
+
+A tela de pagamento foi conferida em Chrome com larguras de 1365, 390 e 360 px:
+sem sobreposição de rótulos, valores, botões de comprovante ou ações finais,
+sem dependências locais ausentes e com os estados de falta, sobra e valores
+fechados preservados. Os cenários foram montados em ambiente isolado, sem OS.
