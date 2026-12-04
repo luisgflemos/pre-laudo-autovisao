@@ -1,0 +1,148 @@
+/* Operação no Android: identidade Auto Visão, leitura confortável e toque amplo.
+   A administração e o layout de desktop não carregam estas adaptações. */
+@media (max-width:960px){
+  body{font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  .wrap{width:100%;max-width:680px;padding:12px;margin-inline:auto}
+  #flow{padding:16px 12px 0;border-radius:12px}
+  h1,#title{font-size:24px;line-height:1.25}
+  .card{padding:16px;margin:14px 0;border-radius:12px}
+  .card>b,#home .card>b{font-size:18px;line-height:1.4}
+  p,.muted,small,.operator-step-help{font-size:14px;line-height:1.5}
+  .operator-step-help{margin:8px 0 18px}
+  label{font-size:16px;line-height:1.4;margin:0 0 8px}
+  input:not([type=file]):not([type=hidden]):not([type=checkbox]):not([type=radio]),select,textarea{
+    min-height:52px!important;height:auto;padding:12px;font-size:16px!important;line-height:1.5;border-radius:9px;min-width:0;
+  }
+  input:not([type=file]):not([type=hidden]),select{height:52px!important}
+  button{min-height:52px!important;height:auto;font-size:16px;line-height:1.35;padding:12px 14px;border-radius:9px;white-space:normal}
+  .primary{font-family:var(--av-font-title);font-size:19px;font-weight:900}
+  .optional-mark,.document-status,label .optional-mark{font-size:13px;line-height:1.4}
+  .operator-brand{padding:16px;margin-bottom:16px;border-radius:12px}
+  .operator-brand .av-logo{width:140px}
+  .operator-brand>div>span{font-size:12px;line-height:1.4;letter-spacing:.08em;margin:8px 0 0}
+  .operator-brand .app-badge{display:none}
+  .os-meta-header{font-size:13px;gap:8px;margin:0 0 14px;flex-wrap:wrap}
+  .os-meta-label{font-size:13px;line-height:1.4}
+  .os-meta-value{font-size:14px;padding:6px 8px}
+
+  /* Cada etapa tem espaço para o número e o nome sem reduzir a tipografia. */
+  .step-progress{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 18px}
+  .step-progress li{font-size:14px;line-height:1.35;min-height:48px;padding:10px 8px;gap:8px;border-radius:9px;white-space:normal;overflow:visible}
+  .step-progress .step-number{width:24px;height:24px;font-size:13px;flex:0 0 24px}
+  .operator-form-grid{grid-template-columns:minmax(0,1fr)!important;gap:18px;margin:18px 0}
+  .operator-form-grid>.operator-field{grid-column:1/-1!important;grid-row:auto!important;min-width:0}
+  #chosen{padding:14px;margin:12px 0}
+  #chosen>b{font-size:18px;line-height:1.4}
+  #chosen small{font-size:14px;line-height:1.5}
+  button.result{min-height:64px!important;padding:14px 12px}
+  button.result b{font-size:17px;line-height:1.4}
+  button.result small{font-size:14px;line-height:1.5}
+  #results{max-height:45dvh}
+  #clientbanner{padding:14px;margin:14px 0;gap:10px;align-items:flex-start}
+  #bannername{font-size:18px!important;line-height:1.4;overflow-wrap:anywhere}
+  #bannerstatus{font-size:13px!important;line-height:1.45;white-space:normal}
+
+  .document-card,#cnhDocumentCard{display:block;padding:16px;border-radius:12px}
+  .document-card>h2{font-size:20px;line-height:1.3;margin-bottom:8px}
+  .document-card>p{font-size:14px;line-height:1.5;margin:0 0 14px}
+  .document-card .row,#crlvOcrCard>div:first-child{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .document-card .row>*{width:100%!important;min-width:0!important;margin:0!important}
+  .document-card .row label>span,#crlvOcrCard>div:first-child>label{
+    min-height:52px!important;height:auto!important;width:100%;min-width:0;padding:12px 8px!important;
+    font-size:16px!important;line-height:1.4!important;border-radius:9px!important;
+  }
+  .document-card label[data-operator-field]>span{
+    display:inline!important;width:auto!important;min-width:0!important;min-height:0!important;height:auto!important;
+    padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;
+    font-size:13px!important;line-height:inherit!important;
+  }
+  #requestDocumentCard .row>button{width:100%;min-width:0;min-height:52px!important;height:auto!important;font-size:16px!important;padding:12px 8px}
+  #cnhpreview,#platepreview,#ospreview{overflow-wrap:anywhere}
+  #cnhfilename,#osfilename,#cnhstatus,#crlvstatus,#reqstatus{font-size:15px;line-height:1.5}
+  #cnhstatus small,#crlvstatus small,#reqstatus small{font-size:14px}
+  #namedebug{display:none}
+
+  #s3>label,#payarea>label{font-size:16px;margin:18px 0 10px}
+  #s3>.row{gap:10px;margin-bottom:18px}
+  #s3>.row>.choice{font-size:16px;min-height:52px!important;padding:12px}
+  #serviceq{padding-right:56px}
+  .search-clear-x{width:48px!important;min-height:52px!important;height:52px!important;font-size:24px}
+  #servicelist{padding:0 12px}
+  .check{gap:12px;padding:14px 0;min-width:0}
+  .check span{min-width:0;overflow-wrap:anywhere}
+  .check span>b{font-size:17px;line-height:1.4}
+  .check small{font-size:14px;line-height:1.5}
+  .check .addsvc,.check .remsvc{width:48px!important;min-width:48px!important;height:48px!important;min-height:48px!important;flex:0 0 48px;font-size:26px!important}
+
+  #s4{grid-template-columns:minmax(0,1fr);gap:14px}
+  #s4>.card{grid-column:1/-1}
+  #payrule,#paymentStatusCard{padding:16px!important;height:auto}
+  #payrule>b,#paymentStatusCard>b{font-size:18px}
+  #payrule small,#osPayHint{font-size:14px;line-height:1.5}
+  #paymentStatusBadge{font-size:15px}
+  #osPayChoice{padding:16px}
+  #osPayChoice .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #osPayChoice .row>*{width:100%;min-width:0}
+  #osPayChoice button{font-size:16px;min-height:52px!important;height:auto}
+  #prices{padding:16px;margin:0;border-radius:12px}
+  #prices>b{font-size:18px}
+  #pricerows .check{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  #pricerows .check>div{width:100%;min-width:0!important}
+  #pricerows .check>div label{font-size:15px!important}
+  #pricerows .check>b{font-size:22px;text-align:right}
+  #paymentParts{gap:14px}
+  .pay-part{padding:14px;grid-template-columns:minmax(0,1fr) 48px;gap:12px;border-radius:12px}
+  .pay-part>div:first-child{grid-column:1/-1}
+  .pay-part>div:nth-child(2){grid-column:1}
+  .pay-part label{font-size:16px;margin-bottom:8px}
+  .pay-part input,.pay-part select{font-size:16px!important;min-height:52px!important;height:52px!important;padding:12px}
+  .pay-remove{grid-column:2;grid-row:2;width:48px!important;min-width:48px;height:52px!important;min-height:52px!important;margin:0;font-size:24px}
+  .pay-proof{grid-column:1/-1;gap:12px;padding-top:0}
+  .pay-proof-actions{gap:10px}
+  .pay-proof-actions .pay-proof-btn{min-height:52px!important;min-width:0;font-size:16px!important;padding:12px 8px!important;line-height:1.4}
+  .pay-proof-status,.pay-cash-note{font-size:14px;line-height:1.5}
+  .proof-read-box{padding:12px;font-size:15px;line-height:1.6}
+  .proof-validation-title{font-size:18px}
+  .proof-check,.proof-admin-review{font-size:14px;line-height:1.5}
+  #addPaymentPart{display:block;width:100%;min-height:52px!important;font-size:16px;padding:12px;margin:14px 0!important;white-space:normal}
+  .financial-heading{font-size:19px;padding:14px}
+  .financial-grid{grid-template-columns:minmax(0,1fr)}
+  .financial-cell{padding:14px;gap:6px 12px}
+  .financial-cell small{font-size:14px;line-height:1.4;min-height:0}
+  .financial-cell strong{font-size:24px;line-height:1.3}
+  .financial-state{padding:14px}
+  .financial-state>span{font-size:13px;line-height:1.5}
+  .financial-state>strong{font-size:21px;line-height:1.35;overflow-wrap:anywhere}
+  .financial-state p,.financial-footnote{font-size:14px;line-height:1.5}
+  .financial-footnote{padding:12px 14px}
+  #summary>details>summary{min-height:56px;padding:14px;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+  #summary .summary-body{padding:0 14px 14px}
+  #summary .operator-summary-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+  #summary .operator-summary-grid dt{font-size:14px}
+  #summary .operator-summary-grid dd,#summary li{font-size:16px;line-height:1.5}
+  #summary h3{font-size:18px}
+
+  /* Ações no fluxo da página: não encobrem campos com o teclado aberto. */
+  #flow .sticky{position:static!important;display:grid;grid-template-columns:minmax(80px,.8fr) minmax(0,1.5fr);gap:12px;margin:18px 0 0;padding:14px 0 max(14px,env(safe-area-inset-bottom));background:var(--av-white)}
+  #flow .sticky #back,#flow .sticky #next{width:100%;max-width:none;min-height:54px!important;height:auto;flex:initial;padding:12px 10px;border-radius:9px}
+  #flow .sticky #back{font-size:16px}
+  #flow .sticky #next{font-size:19px}
+  #operatorActionStatus{grid-column:1/-1;font-size:14px;padding:10px;line-height:1.5}
+  #msg{font-size:15px;line-height:1.5}
+  #config{margin-top:12px}
+  #config>h1{font-size:25px}
+  #config .card{padding:18px 16px}
+  #config .card label{font-size:16px;margin:16px 0 8px}
+  #config .primary,#home>#new{width:100%;min-height:56px!important;height:auto;font-size:19px;margin-top:18px}
+  #who{display:grid;grid-template-columns:minmax(0,1fr);padding:16px;gap:8px}
+  #who h1{font-size:23px;line-height:1.35}
+  #who>div{font-size:16px}
+  #who button{position:static;transform:none;grid-column:1/-1;grid-row:auto;width:100%;margin:8px 0 0!important;font-size:16px;min-height:48px!important}
+  #pend{font-size:30px}
+  #history .card>small{font-size:14px}
+  .operator-validation{width:calc(100% - 24px);max-height:calc(100dvh - 32px);padding:20px;border-radius:12px}
+  .operator-validation h2{font-size:24px;line-height:1.3}
+  .operator-validation p,.operator-validation li{font-size:16px;line-height:1.5}
+  .operator-validation li{padding:12px}
+  .operator-validation button{width:100%;min-height:52px!important;height:auto;font-size:18px}
+}
