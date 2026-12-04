@@ -45,3 +45,18 @@ A conferência em Chrome isolado incluiu `Autofill.trigger` com um perfil
 sintético, nos tamanhos desktop e móvel. O e-mail selecionado foi preenchido
 e nome, CPF e telefone existentes foram preservados. A montagem dos dados
 da OS também foi conferida, sem gravar registros no servidor.
+
+## CRLV digital com texto fora de ordem
+
+Alguns PDFs gravam todos os rótulos antes de todos os valores. A extração usa
+as posições do texto para localizar placa e marca/modelo abaixo de seus
+rótulos, preservando o OCR como alternativa para PDFs sem texto ou incompletos.
+Os testes sintéticos cobrem campos fora de ordem, coluna vizinha, placa
+anterior, valor dividido em itens e extração parcial com retorno ao OCR.
+
+Com o CRLV digital fornecido para validação em 04/12/2026, a leitura anterior
+levou 16,8–17,1 segundos no navegador isolado. A leitura direta levou
+0,25–0,35 segundo. No formulário completo, os tempos foram 0,17–0,18 segundo
+nas viewports desktop e móvel, com placa e marca/modelo corretos e zero
+passagens pelo OCR. Isso não representa uma medição em celular físico.
+Fotos e PDFs digitalizados continuam dependendo do OCR local.

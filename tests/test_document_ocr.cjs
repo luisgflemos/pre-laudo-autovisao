@@ -57,6 +57,22 @@ const image={type:'image/png'};
  f.page.getTextContent=async()=>({items:['PLACA','ABC1D23','MARCA / MODELO','FIAT/UNO'].map(str=>({str}))});
  await f.ctx.runCrlvOCR(pdf);assert.equal(f.stats().creates,0);assert.equal(f.els['#plate'].value,'ABC1D23');
 
+ // All labels precede all values in some digital PDFs. Column and vertical
+ // positions, rather than stream order, must determine the right vehicle.
+ const block=(str,x,y,height=6)=>({str,transform:[height,0,0,height,x,y],height});
+ const unordered=[block('PLACA',30,720),block('MARCA / MODELO / VERSÃO',30,564),block('PLACA ANTERIOR / UF',30,490),
+  block('ZZZ9Z99',320,707),block('ABC1D23',30,707,10),block('FIAT/UNO',30,541,10),block('DEF4G56',30,477,10)];
+ f=fixture();f.page.getTextContent=async()=>({items:unordered});await f.ctx.runCrlvOCR(pdf);
+ assert.equal(f.stats().creates,0);assert.equal(f.els['#plate'].value,'ABC1D23');assert.equal(f.els['#brandModel'].value,'FIAT/UNO');
+ const split=[block('MARCA / MODELO',30,564),block('FIAT/',30,541,10),block('UNO',60,541,10)];
+ assert.equal(f.ctx.extractCrlvPdfFields(split).brandModel,'FIAT/ UNO');
+ assert.equal(f.ctx.extractCrlvPdfFields([]).plate,'');
+ assert.equal(f.ctx.validCrlvBrandModel('PLACA ANTERIOR / UF'),false);assert.equal(f.ctx.validCrlvBrandModel('CHASSI'),false);
+
+ f=fixture();f.page.getTextContent=async()=>({items:[block('PLACA',30,720),block('ABC1D23',30,707,10)]});
+ f.responses.push('MARCA / MODELO\nFIAT/UNO');await f.ctx.runCrlvOCR(pdf);
+ assert.equal(f.els['#plate'].value,'ABC1D23');assert.equal(f.els['#brandModel'].value,'FIAT/UNO');assert.equal(f.stats().reads,1,'partial native PDF retains OCR fallback');
+
  f=fixture();f.responses.push(new Error('synthetic OCR failure'));
  await f.ctx.runCnhOCR(pdf);assert(f.els['#cnhstatus'].innerHTML.includes('NÃO FOI POSSÍVEL'));assert.equal(f.stats().terminates,1);
  f.responses.push('CONDUTOR DE TESTE',cpf);await f.ctx.runCnhOCR(pdf);assert.equal(f.stats().creates,2,'failed worker is replaced on retry');assert.equal(f.els['#driver'].value,'CONDUTOR DE TESTE');

@@ -1008,6 +1008,11 @@ function vehiclePlateValid(x){
 function cleanVehicleValue(x){
   return (x||'').replace(/\s+/g,' ').replace(/^[^A-Z0-9]+|[^A-Z0-9À-Ú/ ._-]+$/gi,'').trim();
 }
+function validCrlvBrandModel(value){
+  const parts=String(value||'').split('/');
+  return parts.length>=2&&/[A-ZÀ-Ú]/i.test(parts[0])&&/[A-ZÀ-Ú0-9]/i.test(parts.slice(1).join('/'))&&
+    !/MARCA|MODELO|VERS[AÃ]O|ESP[EÉ]CIE|PLACA|CHASSI|COMBUST|CPF|CNPJ/i.test(value);
+}
 function extractCrlvFields(text){
   let lines=(text||'').split(/\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
   let plate='',brandModel='';
@@ -1025,7 +1030,7 @@ function extractCrlvFields(text){
       let same=cleanVehicleValue(lines[i].replace(/^.*?MARCA\s*\/?\s*MODELO(?:\s*\/?\s*VERS[AÃ]O)?\s*/i,''));
       let candidates=[same,lines[i+1]||'',lines[i+2]||''].map(cleanVehicleValue)
         .filter(v=>v && !/ESP[EÉ]CIE|TIPO|PLACA|CHASSI|COR|COMBUST/i.test(v));
-      brandModel=candidates.find(v=>v.includes('/')) || candidates[0] || '';
+      brandModel=candidates.find(validCrlvBrandModel) || '';
     }
   }
   if(!plate){
@@ -1042,8 +1047,33 @@ function extractCrlvFields(text){
 }
 async function pdfNativeTextForCrlv(pdf){
   let pg=await pdf.getPage(1),tc=await pg.getTextContent();
-  // Preserve item order with line breaks; enough for anchor/value parsing on digital CRLV.
-  return tc.items.map(i=>i.str).filter(Boolean).join('\n');
+  // Digital CRLVs may store every label before every value in the PDF stream.
+  // Match values below their labels geometrically before using reading order.
+  const fields=extractCrlvPdfFields(tc.items);
+  return [fields.plate?'PLACA\n'+fields.plate:'',fields.brandModel?'MARCA / MODELO\n'+fields.brandModel:'',
+    tc.items.map(i=>i.str).filter(Boolean).join('\n')].filter(Boolean).join('\n');
+}
+function extractCrlvPdfFields(items){
+  const blocks=(items||[]).filter(i=>i.str?.trim()&&i.transform?.length>=6&&i.transform[0]>0&&i.transform[3]>0)
+    .map(i=>({text:i.str.trim(),x:i.transform[4],y:i.transform[5],height:Math.max(1,i.height||Math.abs(i.transform[3]))}));
+  function valueBelow(label,valid){
+    for(const anchor of blocks.filter(b=>label(normAnchor(b.text)))){
+      const nearby=blocks.filter(b=>b.y<anchor.y-anchor.height*.3&&b.y>anchor.y-anchor.height*6&&
+        Math.abs(b.x-anchor.x)<anchor.height*2).sort((a,b)=>b.y-a.y);
+      for(const start of nearby){
+        // Some generators split a field value into multiple PDF text items.
+        const row=blocks.filter(b=>Math.abs(b.y-start.y)<start.height*.35&&b.x>=start.x-1&&
+          b.x<start.x+Math.max(150,anchor.height*40)).sort((a,b)=>a.x-b.x);
+        const candidate=row.map(b=>b.text).join(' ');
+        if(valid(start.text))return start.text;
+        if(valid(candidate))return candidate;
+      }
+    }
+    return '';
+  }
+  const plate=valueBelow(t=>t==='PLACA',vehiclePlateValid).replace(/[^A-Z0-9]/gi,'').toUpperCase();
+  const brandModel=valueBelow(t=>t==='MARCA MODELO'||t==='MARCA MODELO VERSAO',validCrlvBrandModel);
+  return {plate,brandModel};
 }
 function runCrlvOCR(file){return queueDocumentRead('CRLV',current=>readCrlvDocument(file,current))}
 async function readCrlvDocument(file,current){
