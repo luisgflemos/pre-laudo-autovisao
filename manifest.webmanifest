@@ -3,7 +3,7 @@
   "name": "Auto Visão Pré-Laudo",
   "short_name": "Pré-Laudo",
   "description": "Abertura de ordens de serviço e pré-laudo pelos vistoriadores da Auto Visão.",
-  "start_url": "/Pre_Laudo_Auto_Visao_v370_Precos_ERP.html",
+  "start_url": "/Pre_Laudo_Versao_Vistoriador.html",
   "lang": "pt-BR",
   "dir": "ltr",
   "scope": "/",

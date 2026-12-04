@@ -8,7 +8,7 @@ Instale Python e as dependências de requirements.txt. Copie config.env.example 
 
 ## Hospedagem no Railway
 
-A aplicação está publicada no Railway a partir do `Dockerfile`, em `os.autovisao.com`. A raiz abre o Pré-Laudo do vistoriador e `/admin` abre o Painel Administrativo.
+A aplicação está publicada no Railway a partir do `Dockerfile`, em `os.autovisao.com`. A versão do vistoriador usa `/Pre_Laudo_Versao_Vistoriador.html`. A raiz abre essa página e `/admin` abre o Painel Administrativo.
 
 Variáveis do serviço:
 

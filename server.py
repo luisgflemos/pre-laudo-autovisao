@@ -934,7 +934,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(302);self.send_header("Location","/Camada_Intermediaria_v9346_Precos_ERP.html");self.send_header("Content-Length","0");self.end_headers();return
         if path in ("","/"):
             # A raiz do domínio abre o Pré-Laudo do vistoriador; o laboratório segue em /index.html.
-            self.send_response(302);self.send_header("Location","/Pre_Laudo_Auto_Visao_v370_Precos_ERP.html");self.send_header("Content-Length","0");self.end_headers();return
+            self.send_response(302);self.send_header("Location","/Pre_Laudo_Versao_Vistoriador.html");self.send_header("Content-Length","0");self.end_headers();return
         from urllib.parse import unquote
         import posixpath
         private_path=posixpath.normpath('/'+unquote(path).replace('\\','/').lstrip('/')).lower()

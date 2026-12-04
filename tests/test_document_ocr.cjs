@@ -2,7 +2,7 @@
 // Synthetic documents only. No API, production database, or personal documents.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const assert=require('node:assert/strict');
-const html=fs.readFileSync(path.join(__dirname,'../Pre_Laudo_Auto_Visao_v370_Precos_ERP.html'),'utf8');
+const html=fs.readFileSync(path.join(__dirname,'../Pre_Laudo_Versao_Vistoriador.html'),'utf8');
 const code=html.slice(html.indexOf('function cpfValid('),html.indexOf("['#crlvcam','#crlvfile']"));
 const cpf='52998224725'; // Public example used only as synthetic checksum fixture.
 function fixture(){
