@@ -641,6 +641,15 @@ function enhanceCanvas(src){
   }
   ctx.putImageData(im,0,0);return c;
 }
+function limitOcrCanvas(src,maxSide){
+  const scale=Math.min(1,maxSide/Math.max(src.width,src.height));
+  if(scale===1)return src;
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  canvas.width=Math.round(src.width*scale);canvas.height=Math.round(src.height*scale);
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  ctx.drawImage(src,0,0,canvas.width,canvas.height);
+  return canvas;
+}
 function cropCanvas(src,x,y,w,h,scale=2){
   let c=document.createElement('canvas'),ctx=c.getContext('2d');
   c.width=Math.round(w*scale);c.height=Math.round(h*scale);
@@ -901,11 +910,18 @@ async function readCnhDocument(file,current){
       let bmp=await createImageBitmap(file),c=document.createElement('canvas'),ctx=c.getContext('2d');
       let max=3000,scale=Math.min(1,max/Math.max(bmp.width,bmp.height));
       c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);ctx.drawImage(bmp,0,0,c.width,c.height);
+      bmp.close?.();
       // Locate labels in the full photo first. A guessed central crop can cut
       // off the first letters of a name or remove the CPF field altogether.
-      let full=enhanceCanvas(c);
+      // Very large camera images can amplify screen patterns and border noise.
+      // Try a bounded full-photo preview first; preserve higher resolution as
+      // fallback. Never accept a low-confidence preview name from a guessed crop.
+      const preview=limitOcrCanvas(c,1600);
       let doc;
-      sources=[()=>full,()=>doc||(doc=cropRel(c,.10,.19,.82,.66,2.0)),()=>cropRel(doc,.12,.08,.82,.36,2.4)];
+      sources=[()=>enhanceCanvas(c),()=>doc||(doc=cropRel(c,.10,.19,.82,.66,2.0)),()=>cropRel(doc,.12,.08,.82,.36,2.4)];
+      if(preview!==c){
+        const quick=()=>enhanceCanvas(preview);quick.quick=true;sources.unshift(quick);
+      }
     }
   }catch(e){
     if(!current())return;
@@ -969,13 +985,13 @@ async function readCnhDocument(file,current){
       // The person's name is accepted only from a ROI geometrically anchored below that label.
       for(let i=0;i<sources.length;i++){
         if(!current())return;
-        let source=sources[i]();
+        let source=sources[i](),quick=!!sources[i].quick;
         if(e)e.textContent='Localizando “NOME E SOBRENOME” · etapa '+(i+1)+' de '+sources.length;
         let data=await recognizeData(worker,source);combined+='\n'+(data.text||'');
         let anchorBox=findNameAnchor(data);
         if(anchorBox&&!best.name){
           best.name=nameFromAnchoredData(data,anchorBox);
-          if(!best.name){
+          if(!best.name&&!quick){
             let nameRoi=roiBelowAnchor(source,anchorBox);
             if(e)e.textContent='Lendo somente o campo abaixo de “NOME E SOBRENOME”...';
             let nameText=await recognizeWith(worker,nameRoi);

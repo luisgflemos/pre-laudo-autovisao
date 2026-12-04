@@ -72,3 +72,19 @@ A tela de pagamento foi conferida em Chrome com larguras de 1365, 390 e 360 px:
 sem sobreposição de rótulos, valores, botões de comprovante ou ações finais,
 sem dependências locais ausentes e com os estados de falta, sobra e valores
 fechados preservados. Os cenários foram montados em ambiente isolado, sem OS.
+
+## CNH fotografada em resolução alta
+
+A primeira tentativa em fotos grandes usa a imagem completa limitada a
+1600 px no maior lado. A imagem de maior resolução continua como alternativa.
+O nome na prévia exige a confiança e a posição esperadas abaixo do rótulo.
+Uma prévia incerta não dispara um recorte presumido nem encerra a leitura.
+Os testes sintéticos cobrem o sucesso na prévia e o retorno à imagem maior.
+
+Na validação de 04/12/2026, a foto enviada já foi lida corretamente no tamanho
+recebido. Uma ampliação controlada da mesma foto reproduziu demora de 23,3 s
+e erro no nome. Com o limite inicial, nome e CPF conferiram em 4,7 s no mesmo
+ambiente. Os dois inputs reais, câmera e anexo, também foram conferidos com
+um JPEG ampliado: 5,0 s e 4,2 s, com os dois campos corretos.
+Os tempos foram medidos em Chrome no computador, sem representar uma
+medição de desempenho em celular físico. Não há novas chamadas ao Vision.

@@ -52,6 +52,19 @@ const image={type:'image/png'};
  assert.equal(f.ctx.nameFromAnchoredData({lines:[{text:'[ CONDUTOR DE TESTE ) [ 20/09/2006 )',confidence:92,bbox:{x0:95,y0:121,x1:800,y1:150}}]},anchor),'CONDUTOR DE TESTE');
  assert.equal(f.ctx.nameFromAnchoredData({lines:[{text:'NOME DO PAI',confidence:95,bbox:{x0:100,y0:500,x1:400,y1:520}}]},anchor),'','do not read a parent as the driver');
 
+ // Camera files first use a bounded preview. An uncertain preview must fall
+ // back to the larger image, rather than accept a plausible but wrong name.
+ const photoData=(name,confidence)=>({text:'NOME E SOBRENOME\n'+name+'\nCPF\n'+cpf,lines:[
+  {text:'NOME E SOBRENOME',confidence:95,bbox:anchor},
+  {text:name,confidence,bbox:{x0:100,y0:125,x1:450,y1:150}}
+ ]});
+ f=fixture();f.ctx.createImageBitmap=async()=>({width:3000,height:4000});
+ f.responses.push(()=>photoData('CONDUTOR DE TESTE',95));await f.ctx.runCnhOCR(image);
+ assert.equal(f.els['#driver'].value,'CONDUTOR DE TESTE');assert.equal(f.stats().reads,1);
+ f=fixture();f.ctx.createImageBitmap=async()=>({width:3000,height:4000});
+ f.responses.push(()=>photoData('CONDUTOR INCERTO',70),()=>photoData('CONDUTOR DE TESTE',95));await f.ctx.runCnhOCR(image);
+ assert.equal(f.els['#driver'].value,'CONDUTOR DE TESTE');assert.equal(f.stats().reads,2,'uncertain preview uses the higher-resolution fallback');
+
  f=fixture();f.page.getTextContent=async()=>({items:['NOME','CONDUTOR DE TESTE','CPF',cpf].map(str=>({str}))});
  await f.ctx.runCnhOCR(pdf);assert.equal(f.stats().creates,0,'native PDF text does not initialize OCR');assert.equal(f.els['#driver'].value,'CONDUTOR DE TESTE');
  f.page.getTextContent=async()=>({items:['PLACA','ABC1D23','MARCA / MODELO','FIAT/UNO'].map(str=>({str}))});
