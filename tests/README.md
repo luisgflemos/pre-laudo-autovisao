@@ -32,3 +32,16 @@ começa pela imagem completa e a busca de CPF preserva os limites dos campos.
 As métricas em `window.documentOcrTimings` registram apenas tempos, quantidade
 de passagens e reutilização do motor, sem dados extraídos ou imagens.
 O motor é encerrado após 90 segundos de inatividade ou ao sair da página.
+
+## Preenchimento automático de perfil
+
+Execute também `node tests/test_condutor_preenchimento.cjs` para verificar que
+uma sugestão de e-mail não substitui a identidade da CNH ou os outros contatos.
+A proteção preserva a edição manual e a colagem no campo em foco, restaura
+mudanças automáticas nos demais campos e limpa os dados ao iniciar outra OS.
+O login mantém seu próprio preenchimento automático de usuário e senha.
+
+A conferência em Chrome isolado incluiu `Autofill.trigger` com um perfil
+sintético, nos tamanhos desktop e móvel. O e-mail selecionado foi preenchido
+e nome, CPF e telefone existentes foram preservados. A montagem dos dados
+da OS também foi conferida, sem gravar registros no servidor.

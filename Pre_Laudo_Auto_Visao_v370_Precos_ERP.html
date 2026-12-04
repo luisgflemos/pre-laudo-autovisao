@@ -117,7 +117,7 @@ window.pdfjsLib=pdfjsLib;
 <div id="s1"><label for="q" data-operator-field="q">Cliente</label><input id="q" autocomplete="off" placeholder="Busque por nome fantasia ou razão social..."><div id="results" class="card hidden"></div><div id="chosen" class="card hidden"></div><div class="card document-card" id="cnhDocumentCard"><h2 id="cnhDocumentTitle">CNH</h2><p>Carteira Nacional de Habilitação do condutor.</p><div class="row">
 <label style="margin:0"><span style="display:block;text-align:center;border:1px solid #CFCBCD;border-radius:10px;padding:13px;font-weight:700;cursor:pointer">Tirar foto</span><input id="cnhcam" type="file" accept="image/*" capture="environment" class="hidden"></label>
 <label style="margin:0"><span style="display:block;text-align:center;border:1px solid #CFCBCD;border-radius:10px;padding:13px;font-weight:700;cursor:pointer">Anexar</span><input id="cnhfile" type="file" accept="image/*,application/pdf" class="hidden"></label>
-</div><div id="cnhpreview" class="hidden" style="margin-top:10px"><img style="max-width:100%;max-height:180px;border-radius:10px"><div id="cnhfilename" class="muted"></div><div style="font-weight:700;color:#18743B;margin-top:4px">✓ ARQUIVO RECEBIDO</div></div><div id="cnhstatus" class="hidden card"></div></div><div class="operator-form-grid"><div class="operator-field operator-field-wide"><label for="driver" data-operator-field="driver">Nome do condutor</label><input id="driver"></div><div class="operator-field"><label for="cpf" data-operator-field="cpf">CPF</label><input id="cpf" inputmode="numeric"></div><div class="operator-field"><label for="email" data-operator-field="email">E-mail</label><input id="email" type="email"></div><div class="operator-field"><label for="phone" data-operator-field="phone">Celular</label><input id="phone" inputmode="tel" maxlength="15" placeholder="(19) 99999-9999"></div></div></div>
+</div><div id="cnhpreview" class="hidden" style="margin-top:10px"><img style="max-width:100%;max-height:180px;border-radius:10px"><div id="cnhfilename" class="muted"></div><div style="font-weight:700;color:#18743B;margin-top:4px">✓ ARQUIVO RECEBIDO</div></div><div id="cnhstatus" class="hidden card"></div></div><div class="operator-form-grid"><div class="operator-field operator-field-wide"><label for="driver" data-operator-field="driver">Nome do condutor</label><input id="driver" autocomplete="off"></div><div class="operator-field"><label for="cpf" data-operator-field="cpf">CPF</label><input id="cpf" inputmode="numeric" autocomplete="off"></div><div class="operator-field"><label for="email" data-operator-field="email">E-mail</label><input id="email" type="email" autocomplete="off"></div><div class="operator-field"><label for="phone" data-operator-field="phone">Celular</label><input id="phone" autocomplete="off" inputmode="tel" maxlength="15" placeholder="(19) 99999-9999"></div></div></div>
 <div id="s2" class="hidden"><div class="card document-card" id="crlvDocumentCard"><h2 id="crlvDocumentTitle">CRLV</h2><p>Certificado de Registro e Licenciamento do Veículo.</p>
 
 <div id="platepreview" class="hidden" style="margin-top:10px"><img style="max-width:100%;max-height:180px;border-radius:10px"><div class="muted">Foto recebida. Confirme/corrija a placa abaixo.</div></div><div id="crlvOcrCard" style="margin:10px 0 14px">
@@ -366,10 +366,12 @@ function valid(){
 }
 $('#new').onclick=()=>{if(!authToken){show('config');return;}
   setOSOpenedAtNow();step=1;client=null;brand='';model='';selected=[];paymentMode='FATURADO';paymentParts=[];['q','driver','cpf','email','phone','plate','brandq','modelq','serviceq'].forEach(x=>$('#'+x).value='');$('#brandModel').value='';$('#chosen').classList.add('hidden');$('#osPayChoice').classList.add('hidden');paymentParts=[];$('#brandchosen').classList.add('hidden');$('#modelchosen').classList.add('hidden');$('#modelq').disabled=true;
+window.driverAutofillGuard?.reset();
 ['cnhcam','cnhfile','crlvcam','crlvfile','platecam','oscam','osfile'].forEach(x=>{let e=$('#'+x);if(e)e.value=''});
 ['cnhpreview','platepreview','ospreview','cnhstatus'].forEach(x=>$('#'+x)?.classList.add('hidden'));
 show('flow');render()};
 function buildOSPayload(osId){
+  window.driverAutofillGuard?.restore();
   validatePaymentParts();
   var itens=selected.map(function(x){
     var rp=resolveServicePrice(x);
@@ -881,6 +883,7 @@ async function readCnhDocument(file,current){
         if(!current())return;
         documentOcrJob.source='pdf-text';documentOcrJob.preparationMs=Math.round(performance.now()-documentOcrJob.startedAt);
         $('#driver').value=parsed.name.toUpperCase();$('#cpf').value=cpfFmt(parsed.cpf);
+        window.driverAutofillGuard?.rememberIdentity();
         st.innerHTML='<b style="color:#18743B">LEITURA CONCLUÍDA</b><br><small>Nome e CPF extraídos diretamente do PDF. Confira os campos abaixo.</small>';return;
       }
       let page=await pdf.getPage(1),size=page.getViewport({scale:1});
@@ -988,6 +991,7 @@ async function readCnhDocument(file,current){
     if(!current())return;
     if(best.name&&plausiblePersonName(best.name))$('#driver').value=best.name.toUpperCase();else $('#driver').value='';
     if(best.cpf)$('#cpf').value=cpfFmt(best.cpf);
+    window.driverAutofillGuard?.rememberIdentity();
     if(best.ok)st.innerHTML='<b style="color:#18743B">LEITURA CONCLUÍDA</b><br><small>Nome identificado na CNH e CPF validado matematicamente. Confira os campos abaixo.</small>';
     else if(best.cpf&&cpfValid(best.cpf))st.innerHTML='<b style="color:#151415">CPF VALIDADO · NOME NÃO IDENTIFICADO</b><br><small>O CPF foi validado. O campo Nome não foi lido com segurança na região padronizada da CNH e foi deixado em branco.</small>';
     else st.innerHTML='<b style="color:#151415">CONFERÊNCIA NECESSÁRIA</b><br><small>O documento foi analisado, mas Nome e CPF não foram identificados com segurança. Confira/corrija abaixo.</small>';
@@ -1745,4 +1749,4 @@ const originalSetAuthenticated=setAuthenticated;
 setAuthenticated=function(...args){originalSetAuthenticated(...args);loadSystemConfig().then(()=>{if(selected.length)renderPrices()}).catch(e=>{$('#msg').textContent=e.message;});};
 const originalNewOS=$('#new').onclick;
 $('#new').onclick=async function(){try{await loadSystemConfig();originalNewOS();}catch(e){showOperatorNotice(e.message)}};
-</script><script src="parametros_operador_v3.js"></script><script src="vistoriador_interface_v4.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})}</script></body></html>
+</script><script src="parametros_operador_v3.js"></script><script src="vistoriador_interface_v4.js"></script><script src="condutor_preenchimento_v1.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})}</script></body></html>
