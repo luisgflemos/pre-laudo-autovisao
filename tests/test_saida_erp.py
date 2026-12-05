@@ -54,6 +54,7 @@ class Flow(unittest.TestCase):
                 return {'status':True,'receita_id':700}
             self.failTest('Unexpected write '+path)
         if path.startswith('/api/venda/solicitacoes/'): return {'data':[{'id_empresa':'5294','vendedor':'Corporativo','vendedor_id':'501'}]}
+        if path=='/api/vendedores': return {'data':[{'id':'501','descricao':'Corporativo','ativo':'1'}]}
         if path=='/api/venda/solicitacao/600': return {'data':[{'id_empresa':'5294','id_cliente':'100','documento':'0000123','faturado':'S' if self.billed else 'N','total_pedido':70,'produtos':[{'produto_id':'200','variante_id':'300','quantidade':'1','preco_unitario':'70','valor_item':'70','item_orc_id':'800'}]}]}
         if path.startswith('/api/titulos_receber/'): return {'data':[{'id':'900','id_cliente':'100','id_nota_saida':'700','valor':'70','valor_pago':'0'}]}
         self.failTest('Unexpected read '+path)
@@ -120,6 +121,16 @@ class Flow(unittest.TestCase):
         with self.assertRaises(ValueError): self.worker.claim(1,'PREPARADA','ENVIANDO_ORCAMENTO')
         with self.assertRaises(ValueError): self.worker.send(1,'admin')
         self.assertFalse(self.posts)
+
+    def test_vendor_uses_active_registration_only(self):
+        calls=[]
+        def api(access,path,payload=None):
+            self.assertIsNone(payload)
+            calls.append(path)
+            return {'data':[{'id':'501','descricao':'Corporativo','ativo':'1'},{'id':'502','descricao':'Corporativo','ativo':'0'}]}
+        vendor=export.corporate_vendor({},'5294',[{'id':'600','id_empresa':'5294','vendedor':'Corporativo'}],api)
+        self.assertEqual(vendor,'501')
+        self.assertEqual(calls,['/api/vendedores'])
 
 
 if __name__=='__main__': unittest.main()

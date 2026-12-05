@@ -68,6 +68,14 @@ def validate_access(access, unit, api=request):
     return found
 
 
+def corporate_vendor(access,unit,probe,api=request):
+    # Consulta o cadastro da sessão da unidade; histórico antigo pode ter vendedor 0.
+    data=rows(api(access,'/api/vendedores'))
+    vendors={str(r.get('id')) for r in data if str(r.get('descricao') or '').strip().casefold()=='corporativo' and str(r.get('ativo'))=='1' and str(r.get('id') or '').isdigit() and str(r.get('id'))!='0'}
+    if len(vendors)==1: return vendors.pop()
+    raise ValueError('Não foi possível confirmar o vendedor Corporativo da unidade. Confira o cadastro no ERP antes do envio.')
+
+
 def save_access(db, body, operator, api=request):
     unit=str(body.get('unidade_id') or '')
     with db() as con:
@@ -214,9 +222,7 @@ class Export:
         sent=json.loads(state['envio_json'])
         probe=validate_access(access,row['unidade_id'],self.api)
         if state['etapa']=='PREPARADA':
-            vendors={str(r.get('vendedor_id')) for r in probe if str(r.get('vendedor') or '').strip().casefold()=='corporativo' and str(r.get('vendedor_id') or '').isdigit()}
-            if len(vendors)!=1: raise ValueError('Não foi possível confirmar o vendedor Corporativo da unidade. Confira o cadastro no ERP antes do envio.')
-            sent['vendedor_id']=vendors.pop()
+            sent['vendedor_id']=corporate_vendor(access,row['unidade_id'],probe,self.api)
             self.set(os_id,envio_json=json.dumps(sent,ensure_ascii=False))
         try:
             order_id=state.get('orcamento_id')
