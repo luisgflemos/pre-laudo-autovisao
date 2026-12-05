@@ -55,6 +55,8 @@ class Flow(unittest.TestCase):
             self.failTest('Unexpected write '+path)
         if path.startswith('/api/venda/solicitacoes/'): return {'data':[{'id_empresa':'5294','vendedor':'Corporativo','vendedor_id':'501'}]}
         if path=='/api/vendedores': return {'data':[{'id':'501','descricao':'Corporativo','ativo':'1'}]}
+        if path.startswith('/api_v2/receita?'):
+            return {'status':True,'total':1 if self.billed else 0,'receitas':[{'receita_id':'700','documento':'PL600','orcamento_id':'600'}] if self.billed else []}
         if path=='/api/venda/solicitacao/600': return {'data':[{'id_empresa':'5294','id_cliente':'100','documento':'0000123','faturado':'S' if self.billed else 'N','total_pedido':70,'produtos':[{'produto_id':'200','variante_id':'300','quantidade':'1','preco_unitario':'70','valor_item':'70','item_orc_id':'800'}]}]}
         if path.startswith('/api/titulos_receber/'): return {'data':[{'id':'900','id_cliente':'100','id_nota_saida':'700','valor':'70','valor_pago':'0'}]}
         self.failTest('Unexpected read '+path)
@@ -131,6 +133,24 @@ class Flow(unittest.TestCase):
         vendor=export.corporate_vendor({},'5294',[{'id':'600','id_empresa':'5294','vendedor':'Corporativo'}],api)
         self.assertEqual(vendor,'501')
         self.assertEqual(calls,['/api/vendedores'])
+
+    def test_receipt_check_absent_allows_only_remaining_step(self):
+        self.fail='/api_v2/receita'
+        with self.assertRaises(ValueError): self.worker.send(1,'admin')
+        result=self.worker.check_receipt(1,'admin')
+        self.assertTrue(result['nova_tentativa_liberada'])
+        self.assertEqual(len(self.posts),2)
+        self.fail=None
+        self.worker.send(1,'admin')
+        self.assertEqual(self.posts.count('/api/venda/solicitacao'),1)
+
+    def test_receipt_check_found_does_not_repeat_post(self):
+        self.fail='/api_v2/receita'
+        with self.assertRaises(ValueError): self.worker.send(1,'admin')
+        self.billed=True
+        self.assertTrue(self.worker.check_receipt(1,'admin')['encontrada'])
+        self.worker.send(1,'admin')
+        self.assertEqual(len(self.posts),2)
 
 
 if __name__=='__main__': unittest.main()

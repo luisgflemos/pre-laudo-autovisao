@@ -1135,7 +1135,7 @@ class Handler(SimpleHTTPRequestHandler):
                 else: erp_acesso_salvar(body,user["login"])
                 return json_response(self,200,{"ok":True,"acesso":erp_acesso_status()})
             except ValueError as e: return json_response(self,400,{"ok":False,"erro":str(e)})
-        if path in ("/api/admin/erp/saidas/acesso","/api/admin/erp/saidas/enviar"):
+        if path in ("/api/admin/erp/saidas/acesso","/api/admin/erp/saidas/enviar","/api/admin/erp/saidas/conferir"):
             user=admin_user(self)
             if not user: return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
             try:
@@ -1143,6 +1143,8 @@ class Handler(SimpleHTTPRequestHandler):
                     saida_erp.save_access(db,body,user['login'])
                     return json_response(self,200,{"ok":True})
                 if body.get('confirmado') is not True: raise ValueError('Confirme a conferência administrativa antes do envio.')
+                if path.endswith('/conferir'):
+                    return json_response(self,200,{"ok":True,**saida_erp.Export(db,admin_catalog).check_receipt(body.get('os_id'),user['login'])})
                 result=saida_erp.Export(db,admin_catalog).send(body.get('os_id'),user['login'],body.get('vencimento'))
                 return json_response(self,200,{"ok":True,"etapa":result['etapa'],"pedido":result.get('pedido'),"orcamento_id":result.get('orcamento_id'),"receita_id":result.get('receita_id'),"titulos":json.loads(result.get('titulos_json') or '[]')})
             except ValueError as e: return json_response(self,400,{"ok":False,"erro":str(e)})

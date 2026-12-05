@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 import empresas_erp
 import pagamentos_erp
@@ -50,8 +51,16 @@ def request(access, path, payload=None):
     req=Request('https://api.erpflex.com.br'+path,
         data=None if payload is None else json.dumps(payload,ensure_ascii=False).encode(),
         headers={'Authorization':'Basic '+token,'Content-Type':'application/json','Accept':'application/json'})
-    with build_opener(NoRedirect).open(req,timeout=120) as response:
-        return json.loads(response.read().decode('utf-8-sig'))
+    try:
+        with build_opener(NoRedirect).open(req,timeout=120) as response:
+            return json.loads(response.read().decode('utf-8-sig'))
+    except HTTPError as error:
+        try:
+            detail=json.loads(error.read().decode('utf-8-sig'))
+            message=str(detail.get('message') or detail.get('erro') or 'Solicitação recusada')[:800]
+        except (ValueError,UnicodeError): message='Solicitação recusada'
+        finally: error.close()
+        raise ValueError('ERP HTTP '+str(error.code)+': '+message) from None
 
 
 def rows(data):
@@ -187,6 +196,33 @@ class Export:
             changed=con.execute('UPDATE erp_saidas SET etapa=?,atualizado_em=?,erro=NULL WHERE os_id=? AND etapa=?',(after,now(),os_id,before))
             if changed.rowcount!=1: raise ValueError('Esta etapa já foi iniciada. Atualize a tela antes de continuar.')
 
+    def check_receipt(self,os_id,operator):
+        """Confere resposta perdida por leitura; nunca cria receita ou orçamento."""
+        if not LOCK.acquire(False): raise ValueError('Um envio está em andamento. Aguarde.')
+        try:
+            with self.db() as con:
+                row=con.execute('SELECT * FROM erp_saidas WHERE os_id=?',(int(os_id),)).fetchone()
+                if not row or row['etapa']!='CONFERIR_RECEITA' or row['receita_id'] or not row['orcamento_id']:
+                    raise ValueError('Esta OS não tem receita de resultado incerto para conferir.')
+                row=dict(row)
+                access=dict(con.execute('SELECT * FROM erp_saidas_acessos WHERE unidade_id=?',(row['unidade_id'],)).fetchone())
+            validate_access(access,row['unidade_id'],self.api)
+            order=rows(self.api(access,'/api/venda/solicitacao/'+row['orcamento_id']))[0]
+            verify_order(order,row['unidade_id'],json.loads(row['envio_json']))
+            document='PL'+row['orcamento_id']
+            result=self.api(access,'/api_v2/receita?'+urlencode({'documento':'eq:'+document,'limit':'50'}))
+            receipts=result.get('receitas') or result.get('data') or []
+            if result.get('status') is not True: raise ValueError('O ERP não confirmou a consulta de receitas.')
+            matches=[r for r in receipts if str(r.get('documento'))==document and str(r.get('orcamento_id'))==row['orcamento_id']]
+            if len(matches)==1 and len(receipts)==1:
+                self.set(os_id,receita_id=str(matches[0]['receita_id']),etapa='RECEITA_GRAVADA',erro=None,operador=operator)
+                return {'encontrada':True,'receita_id':str(matches[0]['receita_id'])}
+            if not receipts and int(result.get('total',-1))==0 and order.get('faturado')=='N':
+                self.set(os_id,etapa='ORCAMENTO_GRAVADO',erro='Conferência administrativa: orçamento não faturado e nenhuma receita com seu identificador. Liberada uma nova tentativa de receita.',operador=operator)
+                return {'encontrada':False,'nova_tentativa_liberada':True}
+            raise ValueError('Conferência inconclusiva. Nenhuma nova gravação foi liberada.')
+        finally: LOCK.release()
+
     def send(self,os_id,operator,due=None):
         if not LOCK.acquire(False): raise ValueError('Um envio já está em andamento. Aguarde e atualize a tela.')
         try: return self._send(int(os_id),operator,due)
@@ -230,7 +266,7 @@ class Export:
                 self.claim(os_id,'PREPARADA','ENVIANDO_ORCAMENTO')
                 result=self.api(access,'/api/venda/solicitacao',sent)
                 order_id=str((result.get('data') or {}).get('id') or '')
-                if result.get('success')!=1 or not order_id.isdigit(): raise ValueError('O ERP não confirmou o ID do orçamento.')
+                if result.get('success')!=1 or not order_id.isdigit(): raise ValueError('Orçamento: '+str(result.get('message') or 'O ERP não confirmou o ID.')[:800])
                 self.set(os_id,orcamento_id=order_id,etapa='ORCAMENTO_GRAVADO')
                 with self.db() as con: con.execute('UPDATE os SET erp_id=? WHERE id=?',(order_id,os_id))
             order=rows(self.api(access,'/api/venda/solicitacao/'+order_id))[0]
@@ -255,7 +291,7 @@ class Export:
                 self.claim(os_id,'ORCAMENTO_GRAVADO','ENVIANDO_RECEITA')
                 result=self.api(access,'/api_v2/receita',receipt)
                 receipt_id=str(result.get('receita_id') or '')
-                if result.get('status') is not True or not receipt_id.isdigit(): raise ValueError('O ERP não confirmou o ID da receita.')
+                if result.get('status') is not True or not receipt_id.isdigit(): raise ValueError('Receita: '+str(result.get('message') or 'O ERP não confirmou o ID.')[:800])
                 self.set(os_id,receita_id=receipt_id,etapa='RECEITA_GRAVADA')
             order=rows(self.api(access,'/api/venda/solicitacao/'+order_id))[0]
             verify_order(order,row['unidade_id'],sent)
@@ -269,8 +305,9 @@ class Export:
             with self.db() as con:
                 con.execute("UPDATE os SET status_conferencia='SINCRONIZADA_ERP' WHERE id=?",(os_id,))
                 return dict(con.execute('SELECT * FROM erp_saidas WHERE os_id=?',(os_id,)).fetchone())
-        except Exception:
+        except Exception as error:
             with self.db() as con: current=con.execute('SELECT etapa FROM erp_saidas WHERE os_id=?',(os_id,)).fetchone()[0]
             stage='CONFERIR_'+current[9:] if current.startswith('ENVIANDO_') else current
-            self.set(os_id,etapa=stage,erro='Envio interrompido. Confira a etapa e os IDs registrados antes de continuar. Nenhuma repetição automática é feita.')
-            raise ValueError('Envio interrompido; consulte a etapa registrada. Se o resultado for incerto, confira no ERP antes de reenviar.') from None
+            detail=str(error)[:900] if isinstance(error,ValueError) else 'Falha de comunicação; o resultado precisa ser conferido no ERP.'
+            self.set(os_id,etapa=stage,erro=detail)
+            raise ValueError(detail+' Nenhuma repetição automática foi realizada.') from None
