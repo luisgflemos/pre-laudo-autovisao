@@ -57,7 +57,7 @@ class Flow(unittest.TestCase):
         if path=='/api/vendedores': return {'data':[{'id':'501','descricao':'Corporativo','ativo':'1'}]}
         if path.startswith('/api_v2/receita?'):
             return {'status':True,'total':1 if self.billed else 0,'receitas':[{'receita_id':'700','documento':'PL600','orcamento_id':'600'}] if self.billed else []}
-        if path=='/api/venda/solicitacao/600': return {'data':[{'id_empresa':'5294','id_cliente':'100','documento':'0000123','faturado':'S' if self.billed else 'N','total_pedido':70,'produtos':[{'produto_id':'200','variante_id':'300','quantidade':'1','preco_unitario':'70','valor_item':'70','item_orc_id':'800'}]}]}
+        if path=='/api/venda/solicitacao/600': return {'data':[{'id_empresa':'5294','id_cliente':'100','documento':'0000123','faturado':'S' if self.billed else 'N','total_pedido':70,'produtos':[{'produto_id':'200','variante_id':'300','quantidade':'1','preco_unitario':'70.00000000','valor_item':'70.00','item_orc_id':'800'}]}]}
         if path.startswith('/api/titulos_receber/'): return {'data':[{'id':'900','id_cliente':'100','id_nota_saida':'700','valor':'70','valor_pago':'0'}]}
         self.failTest('Unexpected read '+path)
 
@@ -67,6 +67,8 @@ class Flow(unittest.TestCase):
         self.assertEqual(json.loads(result['titulos_json']),['900'])
         self.assertEqual(self.receipt['itens'][0]['produto_orcamento_id'],'800')
         self.assertEqual(self.receipt['itens'][0]['sem_titulo'],'N')
+        self.assertEqual(self.receipt['itens'][0]['preco_unitario'],'70.00')
+        self.assertEqual(self.receipt['itens'][0]['preco_total_item'],'70.00')
         self.assertNotIn('nfe',self.receipt)
         self.worker.send(1,'admin')
         self.assertEqual(self.posts,['/api/venda/solicitacao','/api_v2/receita'])

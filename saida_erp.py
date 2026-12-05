@@ -283,10 +283,10 @@ class Export:
                 receipt={'data_emissao':sent['data_emissao'],'documento':'PL'+order_id,
                     'cliente_id':sent['cliente_id'],'orcamento_id':order_id,'historico':sent['historico'],
                     'itens':[{'produto_id':it['produto_id'],'variante_id':it['variante_id'],
-                        'quantidade':it['quantidade'],'preco_unitario':it['preco_unitario'],
+                        'quantidade':it['quantidade'],'preco_unitario':money(amount(it['preco_unitario'])),
                         'vendedor_id':sent['vendedor_id'],
                         'produto_orcamento_id':it['item_orc_id'],'orcamento_id':order_id,
-                        'variante_chave':'0','preco_total_item':it['valor_item'],'baixa_estoque':2,'sem_titulo':'N'} for it in order['produtos']],
+                        'variante_chave':'0','preco_total_item':money(amount(it['valor_item'])),'baixa_estoque':2,'sem_titulo':'N'} for it in order['produtos']],
                     'parcelas':json.loads(sent['parcelas'])}
                 self.claim(os_id,'ORCAMENTO_GRAVADO','ENVIANDO_RECEITA')
                 result=self.api(access,'/api_v2/receita',receipt)
