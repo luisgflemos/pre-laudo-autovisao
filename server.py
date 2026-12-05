@@ -5,6 +5,7 @@ import pagamentos_erp
 import transportadoras_erp
 import precos_erp
 import empresas_erp
+import saida_erp
 import socket
 import os, json, base64, mimetypes, re, sqlite3, uuid, hashlib, secrets, hmac
 from datetime import datetime, timezone, timedelta
@@ -706,6 +707,9 @@ def edit_os(body):
         row=con.execute("SELECT * FROM os WHERE id=?",(os_id,)).fetchone()
         if not row: raise ValueError("OS não encontrada.")
         original=dict(row)
+        saida_erp.init(con)
+        if con.execute('SELECT 1 FROM erp_saidas WHERE os_id=?',(os_id,)).fetchone():
+            raise ValueError('Envio ao ERP já preparado: edição bloqueada para preservar os dados conferidos.')
         if original.get("erp_id"): raise ValueError("OS já vinculada ao ERP: edição bloqueada até definirmos a política de sincronização.")
         old_payload=json.loads(original["payload_json"] or "{}")
         # Justificativa geral somente para mudanças não financeiras efetivas.
@@ -944,6 +948,9 @@ class Handler(SimpleHTTPRequestHandler):
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
             with db() as con: companies=empresas_erp.cached(con)
             return json_response(self,200,{"ok":True,"empresas":companies or [],"gravacao_multiempresa_validada":False})
+        if path=="/api/admin/erp/saidas":
+            if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
+            return json_response(self,200,{"ok":True,**saida_erp.status(db)})
         if path=="/api/catalogo/pagamentos":
             if not get_session(self) and not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Faça login."})
             with db() as con: state=pagamentos_erp.snapshot(con)
@@ -1128,6 +1135,18 @@ class Handler(SimpleHTTPRequestHandler):
                 else: erp_acesso_salvar(body,user["login"])
                 return json_response(self,200,{"ok":True,"acesso":erp_acesso_status()})
             except ValueError as e: return json_response(self,400,{"ok":False,"erro":str(e)})
+        if path in ("/api/admin/erp/saidas/acesso","/api/admin/erp/saidas/enviar"):
+            user=admin_user(self)
+            if not user: return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
+            try:
+                if path.endswith('/acesso'):
+                    saida_erp.save_access(db,body,user['login'])
+                    return json_response(self,200,{"ok":True})
+                if body.get('confirmado') is not True: raise ValueError('Confirme a conferência administrativa antes do envio.')
+                result=saida_erp.Export(db,admin_catalog).send(body.get('os_id'),user['login'],body.get('vencimento'))
+                return json_response(self,200,{"ok":True,"etapa":result['etapa'],"pedido":result.get('pedido'),"orcamento_id":result.get('orcamento_id'),"receita_id":result.get('receita_id'),"titulos":json.loads(result.get('titulos_json') or '[]')})
+            except ValueError as e: return json_response(self,400,{"ok":False,"erro":str(e)})
+            except Exception: return json_response(self,502,{"ok":False,"erro":"Não foi possível confirmar o acesso ao ERP. Confira a API da unidade e a conexão."})
         if path in ("/api/admin/integracoes","/api/admin/integracoes/remover","/api/admin/integracoes/testar"):
             user=admin_user(self)
             if not user: return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
