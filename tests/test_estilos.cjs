@@ -11,7 +11,7 @@ function asset(file){
   asset(path.resolve(path.dirname(file),url.split(/[?#]/)[0]));
  }
 }
-for(const page of ['Pre_Laudo_Versao_Vistoriador.html','Camada_Intermediaria_v9346_Precos_ERP.html']){
+for(const page of ['Pre_Laudo_Versao_Vistoriador.html','Pre_Laudo_Versao_Administrador.html']){
  const html=fs.readFileSync(path.join(root,page),'utf8');
  for(const tag of html.matchAll(/<link\b[^>]*>/g)){
   if(!/rel=["']stylesheet["']/.test(tag[0]))continue;

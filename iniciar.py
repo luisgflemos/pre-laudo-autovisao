@@ -12,7 +12,7 @@ import urllib.request
 
 ROOT=Path(__file__).resolve().parent
 BASE='http://127.0.0.1:8765'
-ADMIN=BASE+'/Camada_Intermediaria_v9346_Precos_ERP.html'
+ADMIN=BASE+'/Pre_Laudo_Versao_Administrador.html'
 OPERATOR=BASE+'/Pre_Laudo_Versao_Vistoriador.html'
 
 def server_state(base=BASE, host='127.0.0.1', port=8765):
