@@ -30,6 +30,16 @@ function fixture(){
 const pdf={type:'application/pdf',arrayBuffer:async()=>new ArrayBuffer(0)};
 const image={type:'image/png'};
 (async()=>{
+ // A merged label line must stop at the adjacent first-license field.
+ let geometry=fixture();
+ const photoAnchor=geometry.ctx.findNameAnchor({lines:[{text:'NOME E SOBRENOME 1 HABILITACAO',bbox:{x0:100,y0:100,x1:650,y1:112}}],words:[{text:'HABILITACAO',bbox:{x0:600,y0:101,x1:650,y1:113}}]});
+ assert.equal(photoAnchor.fieldRight,590.4);
+ assert.equal(geometry.ctx.extractPhysicalCnhName('NOME E SOBRENOME\nCONDUTOR DE TESTE\nFILIACAO\nPARENTE DE TESTE'),'CONDUTOR DE TESTE');
+ const raw={width:900,height:1600},enhanced={width:900,height:1600,cnhOriginal:raw};let draw;
+ geometry.ctx.document.createElement=()=>({getContext:()=>({fillRect(){},drawImage(...args){draw=args}})});
+ assert(geometry.ctx.cnhCpfRoiFromName(enhanced,photoAnchor));
+ assert.equal(draw[0],raw,'targeted CPF uses original pixels without applying contrast twice');
+ assert.equal(geometry.ctx.cnhCpfRoiFromName(raw,{x0:100,y0:100,y1:112}),null,'no guessed CPF crop without the adjacent official label');
  let f=fixture();f.responses.push('CONDUTOR DE TESTE',cpf);
  await f.ctx.runCnhOCR(pdf);
  assert.equal(f.els['#driver'].value,'CONDUTOR DE TESTE');assert.equal(f.els['#cpf'].value.replace(/\D/g,''),cpf);

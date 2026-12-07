@@ -809,7 +809,12 @@ function findNameAnchor(data){
   // Prefer OCR lines because the official label is printed as "2 e 1 NOME E SOBRENOME".
   let lines=(data.lines||[]).map(l=>({text:normAnchor(l.text),bbox:l.bbox})).filter(x=>x.bbox);
   let hit=lines.find(x=>x.text.includes('NOME')&&x.text.includes('SOBRENOME'));
-  if(hit)return hit.bbox;
+  if(hit){
+    const b={...hit.bbox},height=Math.max(8,b.y1-b.y0);
+    const next=(data.words||[]).filter(w=>w.bbox&&w.bbox.x0>b.x0+height*10&&Math.abs(w.bbox.y0-b.y0)<height*1.5&&normAnchor(w.text||'').includes('HABI')).sort((a,z)=>a.bbox.x0-z.bbox.x0)[0];
+    if(next)b.fieldRight=next.bbox.x0-height*.8;
+    return b;
+  }
   // Word fallback: find NOME and SOBRENOME on approximately the same baseline.
   let words=(data.words||[]).filter(w=>w.bbox&&w.text);
   for(let i=0;i<words.length;i++){
@@ -822,9 +827,18 @@ function findNameAnchor(data){
   return null;
 }
 function roiBelowAnchor(src,b){
-  let ah=Math.max(10,b.y1-b.y0),x0=Math.max(0,b.x0-ah*.25),x1=Math.min(src.width,Math.max(b.x1+ah*8,src.width*.82));
-  let y0=Math.max(0,b.y1-ah*.10),y1=Math.min(src.height,b.y1+ah*2.6);
+  let ah=Math.max(10,b.y1-b.y0),x0=Math.max(0,b.x0-ah*.8),x1=Math.min(src.width,b.fieldRight||Math.max(b.x1+ah*8,src.width*.82));
+  let y0=Math.max(0,b.y1-ah*.05),y1=Math.min(src.height,b.y1+ah*2.0);
   return cropCanvas(src,Math.round(x0),Math.round(y0),Math.round(x1-x0),Math.round(y1-y0),Math.min(4,1800/Math.max(1,x1-x0)));
+}
+function cnhCpfRoiFromName(src,b){
+  if(!b.fieldRight)return null;
+  const left=Math.max(0,b.x0-Math.max(10,b.y1-b.y0)*.8),width=b.fieldRight-left;
+  const x=left+width*.45,y=b.y1+width*.36,w=Math.min(src.width-x,width*.28),h=Math.min(src.height-y,width*.043);
+  if(w<30||h<8)return null;
+  const original=src.cnhOriginal||src,result=document.createElement('canvas'),scale=4;
+  result.width=Math.round(w*scale)+16;result.height=Math.round(h*scale)+16;
+  const ctx=result.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,result.width,result.height);ctx.drawImage(original,Math.round(x),Math.round(y),Math.round(w),Math.round(h),8,8,Math.round(w*scale),Math.round(h*scale));return result;
 }
 function sanitizePersonNameLine(x){
   x=(x||'').toUpperCase().replace(/\s+/g,' ').trim();
@@ -856,8 +870,8 @@ function extractPhysicalCnhName(text){
   let raw=(text||'').split(/\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
   for(let i=0;i<raw.length;i++){
     let u=raw[i].toUpperCase();
-    if(/NOME\\s+E\\s+SOBRENOME|NOME\\s+SOBRENOME/.test(u)){
-      let tail=cleanNameCandidate(raw[i].replace(/^.*?NOME\\s+(?:E\\s+)?SOBRENOME\\s*/i,''));
+    if(/NOME\s+E\s+SOBRENOME|NOME\s+SOBRENOME/.test(u)){
+      let tail=cleanNameCandidate(raw[i].replace(/^.*?NOME\s+(?:E\s+)?SOBRENOME\s*/i,''));
       if(plausiblePersonName(tail))return tail;
       for(let j=i+1;j<Math.min(raw.length,i+4);j++){
         let c=cleanNameCandidate(raw[j]);
@@ -921,9 +935,9 @@ async function readCnhDocument(file,current){
       // fallback. Never accept a low-confidence preview name from a guessed crop.
       const preview=limitOcrCanvas(c,1600);
       let doc;
-      sources=[()=>enhanceCanvas(c),()=>doc||(doc=cropRel(c,.10,.19,.82,.66,2.0)),()=>cropRel(doc,.12,.08,.82,.36,2.4)];
+      sources=[()=>c,()=>{const enhanced=enhanceCanvas(c);enhanced.cnhOriginal=c;return enhanced},()=>doc||(doc=cropRel(c,.10,.19,.82,.66,2.0)),()=>cropRel(doc,.12,.08,.82,.36,2.4)];
       if(preview!==c){
-        const quick=()=>enhanceCanvas(preview);quick.quick=true;sources.unshift(quick);
+        const quick=()=>preview;quick.quick=true;sources.unshift(quick);
       }
     }
   }catch(e){
@@ -999,12 +1013,21 @@ async function readCnhDocument(file,current){
           if(!best.name&&!quick){
             let nameRoi=roiBelowAnchor(source,anchorBox);
             if(e)e.textContent='Lendo somente o campo abaixo de “NOME E SOBRENOME”...';
-            let nameText=await recognizeWith(worker,nameRoi);
-            best.name=bestNameFromAnchoredRoi(nameText);
+            try{
+              await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:''});
+              let nameText=await recognizeWith(worker,nameRoi);best.name=bestNameFromAnchoredRoi(nameText);
+            }finally{nameRoi.width=nameRoi.height=1;await worker.setParameters({tessedit_pageseg_mode:'3',tessedit_char_whitelist:''})}
           }
         }
         let cp=extractPhysicalCnhCpf(data.text||'');
         if(cp&&cpfValid(cp))best.cpf=cp;
+        if(!best.cpf&&anchorBox&&!quick){
+          const cpfRoi=cnhCpfRoiFromName(source,anchorBox);
+          if(cpfRoi)try{
+            await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789.-'});
+            const candidate=extractCpfAggressive(await recognizeWith(worker,cpfRoi));if(candidate&&cpfValid(candidate))best.cpf=candidate;
+          }finally{cpfRoi.width=cpfRoi.height=1;await worker.setParameters({tessedit_pageseg_mode:'3',tessedit_char_whitelist:''})}
+        }
         if(best.name&&best.cpf)break;
       }
     }
