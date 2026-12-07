@@ -72,10 +72,10 @@ async function loadParameters(){
    const head=parameterNode('thead'),headRow=parameterNode('tr');headRow.append(parameterNode('th','Cliente'),parameterNode('th','Ação'));head.append(headRow);table.append(head);
    const body=parameterNode('tbody');table.append(body);
    const fields=['cnh','request','cpf','email','phone','price'];
-   const clients=catalog.clients.filter(c=>fields.some(k=>savedParameterConfig.clients[c.id_interno]?.[k]===true)).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR',{sensitivity:'base'}));
+   const clients=catalog.clients.filter(c=>fields.some(k=>savedParameterConfig.clients[c.id_interno]?.[k]===true)).sort((a,b)=>(String(a.fantasy||'').trim()||a.name).localeCompare(String(b.fantasy||'').trim()||b.name,'pt-BR',{sensitivity:'base'}));
    gridTitle.textContent='Clientes com parametrizações personalizadas ('+clients.length+')';
    for(const client of clients){
-    const row=parameterNode('tr');row.dataset.clientId=client.id_interno;row.append(parameterNode('td',client.name));
+    const row=parameterNode('tr');row.dataset.clientId=client.id_interno;const identity=parameterNode('td'),fantasy=String(client.fantasy||'').trim(),legal=String(client.name||'').trim(),main=parameterNode('strong',fantasy||legal);main.style.display='block';identity.append(main);if(fantasy&&legal&&fantasy.toLocaleUpperCase('pt-BR')!==legal.toLocaleUpperCase('pt-BR')){const secondary=parameterNode('small',legal);secondary.style.cssText='display:block;color:#696267;margin-top:4px;line-height:1.4';identity.append(secondary)}row.append(identity);
     const action=parameterNode('td'),button=parameterNode('button','Editar');button.type='button';button.className='btn';
     button.onclick=()=>{
      const unsaved=JSON.stringify(parameterConfig.clients[client.id_interno]||{})!==JSON.stringify(savedParameterConfig.clients[client.id_interno]||{});
