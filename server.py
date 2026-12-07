@@ -6,6 +6,7 @@ import transportadoras_erp
 import precos_erp
 import empresas_erp
 import saida_erp
+import continuidade_operador
 import socket
 import os, json, base64, mimetypes, re, sqlite3, uuid, hashlib, secrets, hmac
 from datetime import datetime, timezone, timedelta
@@ -211,6 +212,7 @@ def init_db():
       nome TEXT PRIMARY KEY, chave TEXT NOT NULL, modelo TEXT, provedor TEXT,
       operador TEXT NOT NULL, atualizado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""")
+    continuidade_operador.init(con)
     con.commit(); con.close()
 
 def hash_password(password):
@@ -234,6 +236,9 @@ def get_session(handler):
     if not header.startswith("Bearer "): return None
     token=header[7:].strip()
     sess=SESSOES.get(token)
+    if not sess:
+        with db() as con: sess=continuidade_operador.find(con,token)
+        if sess: SESSOES[token]=sess
     if not sess: return None
     if datetime.now(timezone.utc)>sess["expires"]:
         SESSOES.pop(token,None);return None
@@ -251,6 +256,7 @@ def authenticate(login,password):
     if not current.get('ativo_erp',True):return None
     token=secrets.token_urlsafe(40)
     SESSOES[token]={"id":user["id"],"expires":datetime.now(timezone.utc)+timedelta(hours=12)}
+    with db() as con: continuidade_operador.remember(con,token,user['id'],SESSOES[token]['expires'])
     return token,{k:v for k,v in current.items() if k in ("id","login","vistoriador_id","vistoriador_nome","unidade_id","unidade_nome","vistoriador_erp_id")}
 
 CATALOGO_PATH = _persistent("catalogo_erp_base.json",False)
@@ -1015,13 +1021,18 @@ class Handler(SimpleHTTPRequestHandler):
         if path=="/api/sessao":
             user=get_session(self)
             return json_response(self,200 if user else 401,{"ok":bool(user),"usuario":user})
+        if path=="/api/minhas-os":
+            user=get_session(self)
+            if not user: return json_response(self,401,{"ok":False,"erro":"Faça login para consultar suas OS."})
+            with db() as con: records=continuidade_operador.history(con,user)
+            return json_response(self,200,{"ok":True,"registros":records})
         if path=="/api/catalogos":
             return json_response(self,200,{"ok":True,**catalogo()})
         if path=="/api/usuarios":
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Acesso administrativo obrigatório."})
             return json_response(self,200,{"ok":True,"usuarios":list_users()})
         if path=="/api/health":
-            return json_response(self,200,{"ok":True,"database":DB_PATH.name,"comprovantes":str(COMPROVANTES_DIR.name),"armazenamento_persistente":DATA_DIR!=ROOT and COMPROVANTES_DIR.resolve()==(DATA_DIR/"comprovantes").resolve() and os.access(COMPROVANTES_DIR,os.W_OK),"parametros_schema":3,"parametros_campos":sorted(policy.DEFAULTS),"servidor_build":"precos-erp-1"})
+            return json_response(self,200,{"ok":True,"database":DB_PATH.name,"comprovantes":str(COMPROVANTES_DIR.name),"armazenamento_persistente":DATA_DIR!=ROOT and COMPROVANTES_DIR.resolve()==(DATA_DIR/"comprovantes").resolve() and os.access(COMPROVANTES_DIR,os.W_OK),"parametros_schema":3,"parametros_campos":sorted(policy.DEFAULTS),"servidor_build":"continuidade-operador-1"})
         if path=="/api/admin/os/historico":
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
             from urllib.parse import parse_qs
@@ -1216,7 +1227,10 @@ class Handler(SimpleHTTPRequestHandler):
             return json_response(self,200,{"ok":True,"token":token,"usuario":user})
         if path=="/api/logout":
             header=self.headers.get("Authorization","")
-            if header.startswith("Bearer "): SESSOES.pop(header[7:].strip(),None)
+            if header.startswith("Bearer "):
+                token=header[7:].strip()
+                SESSOES.pop(token,None)
+                with db() as con: continuidade_operador.forget(con,token)
             return json_response(self,200,{"ok":True})
         if path=="/api/usuarios":
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Acesso administrativo obrigatório."})
@@ -1288,6 +1302,14 @@ class Handler(SimpleHTTPRequestHandler):
                     # Serializa a alocação de números entre requisições concorrentes.
                     con.execute("BEGIN IMMEDIATE")
                     try:
+                        request_id=str(body.get('solicitacao_id') or '')
+                        if request_id and not re.fullmatch(r'[A-Za-z0-9_-]{16,80}',request_id): raise ValueError('Identificador de envio inválido.')
+                        continuidade_operador.init(con)
+                        if request_id:
+                            previous=con.execute('SELECT o.id,o.id_interno,o.status_conferencia FROM solicitacoes_os s JOIN os o ON o.id=s.os_id WHERE s.usuario_id=? AND s.solicitacao_id=?',(usuario['id'],request_id)).fetchone()
+                            if previous:
+                                con.commit()
+                                return json_response(self,200,{'ok':True,'registro':{**dict(previous),'comprovantes_salvos':[],'envio_ja_recebido':True}})
                         body["parametros_snapshot"]=policy.load(con)
                         for payment in pagamentos:
                             if payment.get("identificador_manual") and not policy.payment_rule(body["parametros_snapshot"],payment.get("condicao_pagamento"))["proof"]:
@@ -1351,6 +1373,8 @@ class Handler(SimpleHTTPRequestHandler):
                           json.dumps(clean_body,ensure_ascii=False)
                         ))
                         os_db_id=cur.lastrowid
+                        if request_id:
+                            con.execute('INSERT INTO solicitacoes_os VALUES(?,?,?)',(usuario['id'],request_id,os_db_id))
                         policy.reserve_transactions(con,body,os_db_id)
 
                         for it in itens:

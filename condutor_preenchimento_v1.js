@@ -44,5 +44,6 @@
   }
   // Also cover browsers/extensions which change values without input events.
   document.addEventListener('click',()=>restore(document.activeElement),true);
-  window.driverAutofillGuard={rememberIdentity,reset,restore:()=>restore()};
+  function rememberCollected(){for(const field of fields)accepted.set(field.id,field.value)}
+  window.driverAutofillGuard={rememberIdentity,rememberCollected,reset,restore:()=>restore()};
 })();

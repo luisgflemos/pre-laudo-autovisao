@@ -80,6 +80,8 @@ const image={type:'image/png'};
  const split=[block('MARCA / MODELO',30,564),block('FIAT/',30,541,10),block('UNO',60,541,10)];
  assert.equal(f.ctx.extractCrlvPdfFields(split).brandModel,'FIAT/ UNO');
  assert.equal(f.ctx.extractCrlvPdfFields([]).plate,'');
+ assert.equal(f.ctx.extractCrlvFields('TEXTO DO DOCUMENTO\nAOS2015').plate,'','an unrelated word cannot become a plate');
+ assert.equal(f.ctx.extractCrlvFields('PLACA ANTERIOR / UF\nABC1D23/SP').plate,'','do not use the previous plate as the current plate');
  assert.equal(f.ctx.validCrlvBrandModel('PLACA ANTERIOR / UF'),false);assert.equal(f.ctx.validCrlvBrandModel('CHASSI'),false);
 
  f=fixture();f.page.getTextContent=async()=>({items:[block('PLACA',30,720),block('ABC1D23',30,707,10)]});
