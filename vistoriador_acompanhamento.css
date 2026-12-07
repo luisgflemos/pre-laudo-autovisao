@@ -1,7 +1,7 @@
 @import url('./status_os.css');
 #history{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0 24px}
 #home>.card:has(#pend){display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 18px;margin:12px 0 18px;box-shadow:none}
-#home>.card:has(#pend)>b{font-size:16px;font-weight:800;margin:0;line-height:1.35}
+#home>.card:has(#pend)>b{font-family:var(--av-font-title);font-size:21px;font-weight:900;text-transform:uppercase;color:var(--av-black);margin:0;line-height:1.25}
 #pend{font-size:23px;min-width:42px;min-height:42px;border-radius:10px;display:grid;place-items:center;background:#FFF6DE;color:#151415;padding:3px 8px}
 #home>.card:has(#cashAdminQueue:empty){display:none}
 .operator-history-heading{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 0}
