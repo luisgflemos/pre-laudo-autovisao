@@ -30,5 +30,14 @@
  for(const event of ['input','change','compositionend'])document.addEventListener(event,e=>{if(!e.isComposing){bind(e.target);normalize(e.target)}},true);
  document.addEventListener('focusin',e=>bind(e.target),true);
  scan(document);
+ if(typeof window.buildOSPayload==='function'){
+  const build=window.buildOSPayload;
+  window.buildOSPayload=function(...args){
+   const payload=build.apply(this,args);
+   for(const key of ['condutor','cpf','email','celular','placa','marca','modelo','tipo_veiculo','requisicao_cliente'])
+    if(typeof payload[key]==='string')payload[key]=upper(payload[key]);
+   return payload;
+  };
+ }
  new MutationObserver(changes=>{for(const change of changes)for(const node of change.addedNodes)if(node instanceof Element)scan(node)}).observe(document.body,{subtree:true,childList:true});
 })();
