@@ -35,9 +35,17 @@ class HttpFlow(Flow):
             try:
                 with patch.object(server.saida_erp,'Export',lambda db,catalog:self.worker):
                     self.assertEqual(call('/api/admin/erp/saidas')[0],401)
+                    self.assertEqual(call('/api/admin/erp/lote')[0],401)
+                    self.assertEqual(call('/api/admin/erp/lote/enviar',{'confirmado':True})[0],401)
                     code,login=call('/api/admin/login',{'login':'isolado','senha':'test-only-password'})
                     self.assertEqual(code,200)
                     token=login['token']
+                    from types import SimpleNamespace
+                    batch=SimpleNamespace(status=lambda:{'horario':'03:40','ultima_execucao':None,'executando':False},trigger=lambda operator:True)
+                    with patch.object(server,'erp_batch',return_value=batch):
+                        self.assertEqual(call('/api/admin/erp/lote',token=token)[0],200)
+                        self.assertEqual(call('/api/admin/erp/lote/enviar',{},token)[0],400)
+                        self.assertEqual(call('/api/admin/erp/lote/enviar',{'confirmado':True},token)[0],202)
                     self.assertEqual(call('/api/admin/erp/saidas/enviar',{'os_id':1},token)[0],400)
                     code,result=call('/api/admin/erp/saidas/enviar',{'os_id':1,'confirmado':True},token)
                     self.assertEqual(code,200)

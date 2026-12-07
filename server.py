@@ -6,6 +6,7 @@ import transportadoras_erp
 import precos_erp
 import empresas_erp
 import saida_erp
+import lote_erp
 import continuidade_operador
 import socket
 import os, json, base64, mimetypes, re, sqlite3, uuid, hashlib, secrets, hmac
@@ -462,6 +463,12 @@ def product_sync():
     global PRODUCT_SYNC
     if PRODUCT_SYNC is None: PRODUCT_SYNC=produtos_erp.Sync(db,ADMIN_CATALOG,config_atual)
     return PRODUCT_SYNC
+
+ERP_BATCH=None
+def erp_batch():
+    global ERP_BATCH
+    if ERP_BATCH is None: ERP_BATCH=lote_erp.Batch(db,admin_catalog)
+    return ERP_BATCH
 
 def admin_user(handler):
     auth=handler.headers.get("Authorization","")
@@ -954,6 +961,9 @@ class Handler(SimpleHTTPRequestHandler):
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
             with db() as con: companies=empresas_erp.cached(con)
             return json_response(self,200,{"ok":True,"empresas":companies or [],"gravacao_multiempresa_validada":False})
+        if path=="/api/admin/erp/lote":
+            if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
+            return json_response(self,200,{"ok":True,**erp_batch().status()})
         if path=="/api/admin/erp/saidas":
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
             return json_response(self,200,{"ok":True,**saida_erp.status(db)})
@@ -1032,7 +1042,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Acesso administrativo obrigatório."})
             return json_response(self,200,{"ok":True,"usuarios":list_users()})
         if path=="/api/health":
-            return json_response(self,200,{"ok":True,"database":DB_PATH.name,"comprovantes":str(COMPROVANTES_DIR.name),"armazenamento_persistente":DATA_DIR!=ROOT and COMPROVANTES_DIR.resolve()==(DATA_DIR/"comprovantes").resolve() and os.access(COMPROVANTES_DIR,os.W_OK),"parametros_schema":3,"parametros_campos":sorted(policy.DEFAULTS),"servidor_build":"continuidade-operador-1"})
+            return json_response(self,200,{"ok":True,"database":DB_PATH.name,"comprovantes":str(COMPROVANTES_DIR.name),"armazenamento_persistente":DATA_DIR!=ROOT and COMPROVANTES_DIR.resolve()==(DATA_DIR/"comprovantes").resolve() and os.access(COMPROVANTES_DIR,os.W_OK),"parametros_schema":3,"parametros_campos":sorted(policy.DEFAULTS),"servidor_build":"lote-erp-vencimentos-1"})
         if path=="/api/admin/os/historico":
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
             from urllib.parse import parse_qs
@@ -1093,6 +1103,12 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             return json_response(self,400,{"ok":False,"erro":"JSON inválido: "+str(e)})
 
+        if path=="/api/admin/erp/lote/enviar":
+            user=admin_user(self)
+            if not user: return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
+            if body.get('confirmado') is not True: return json_response(self,400,{"ok":False,"erro":"Confirme o envio do lote."})
+            started=erp_batch().trigger(user['login'])
+            return json_response(self,202 if started else 409,{"ok":started,"erro":None if started else "Um lote já está em execução.",**erp_batch().status()})
         if path=="/api/admin/transportadoras/sincronizar":
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
             if not clientes_erp.has_access(): return json_response(self,400,{"ok":False,"erro":"Configure o acesso à API do ERP antes de atualizar."})
@@ -1157,6 +1173,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if path.endswith('/conferir'):
                     return json_response(self,200,{"ok":True,**saida_erp.Export(db,admin_catalog).check_receipt(body.get('os_id'),user['login'])})
                 result=saida_erp.Export(db,admin_catalog).send(body.get('os_id'),user['login'],body.get('vencimento'))
+                with db() as con: con.execute('DELETE FROM erp_lote_falhas WHERE os_id=?',(body.get('os_id'),))
                 return json_response(self,200,{"ok":True,"etapa":result['etapa'],"pedido":result.get('pedido'),"orcamento_id":result.get('orcamento_id'),"receita_id":result.get('receita_id'),"titulos":json.loads(result.get('titulos_json') or '[]')})
             except ValueError as e: return json_response(self,400,{"ok":False,"erro":str(e)})
             except Exception: return json_response(self,502,{"ok":False,"erro":"Não foi possível confirmar o acesso ao ERP. Confira a API da unidade e a conexão."})
@@ -1477,9 +1494,11 @@ def main(on_ready=None):
         product_sync().start()
         payment_sync().start()
         carrier_sync().start()
+        erp_batch().start()
         if on_ready: on_ready()
         http.serve_forever()
     finally:
+        if ERP_BATCH: ERP_BATCH.stop_event.set()
         if CLIENT_SYNC: CLIENT_SYNC.stop_event.set()
         if PRODUCT_SYNC: PRODUCT_SYNC.stop_event.set()
         if PAYMENT_SYNC: PAYMENT_SYNC.stop_event.set()

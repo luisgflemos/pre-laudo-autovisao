@@ -111,6 +111,7 @@ class Flow(unittest.TestCase):
 
     def test_faturado_only_records_budget(self):
         self.payload['pagamento_os']='FATURADO'
+        self.catalog['clients'][0]['period']='Mensal'
         self.catalog['clients'][0]['condicoes_pagamento_erp']=[{'erp_id':'401'}]
         self.catalog['paymentConditions'].append({'key':'FATURADO_DIA_05','Id_CondPgtoERP':'401','faturado':True,'selecionavel':True,'label':'Faturado dia 05'})
         with self.db() as con: con.execute('UPDATE os SET payload_json=?',(json.dumps(self.payload),))

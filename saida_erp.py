@@ -34,6 +34,7 @@ def amount(value):
 
 
 def init(con):
+    con.execute('CREATE TABLE IF NOT EXISTS erp_lote_falhas(os_id INTEGER PRIMARY KEY, erro TEXT, atualizado_em TEXT)')
     con.execute('''CREATE TABLE IF NOT EXISTS erp_saidas_acessos (
       unidade_id TEXT PRIMARY KEY, usuario TEXT NOT NULL, senha TEXT NOT NULL,
       operador TEXT NOT NULL, atualizado_em TEXT NOT NULL)''')
@@ -110,9 +111,21 @@ def status(db):
         accesses=[dict(r) for r in con.execute('SELECT unidade_id,usuario,operador,atualizado_em FROM erp_saidas_acessos')]
         pending=[dict(r) for r in con.execute('''SELECT o.id,o.id_interno,o.unidade_id,o.unidade_nome,
           o.cliente_nome,o.total_centavos,o.pagamento_os,o.status_conferencia,
-          s.etapa,s.pedido,s.orcamento_id,s.receita_id,s.titulos_json,s.erro
-          FROM os o LEFT JOIN erp_saidas s ON s.os_id=o.id ORDER BY o.id DESC LIMIT 200''')]
+          s.etapa,s.pedido,s.orcamento_id,s.receita_id,s.titulos_json,COALESCE(s.erro,f.erro) AS erro
+          FROM os o LEFT JOIN erp_saidas s ON s.os_id=o.id LEFT JOIN erp_lote_falhas f ON f.os_id=o.id ORDER BY o.id DESC LIMIT 200''')]
         return {'acessos':accesses,'ordens':pending,'unidades':empresas_erp.unidades(con) or []}
+
+
+def weekday_due(base,mode,period=''):
+    """Approved rule: weekends roll forward; holidays are not considered."""
+    if mode=='A_VISTA': due=base+timedelta(days=1)
+    elif pagamentos_erp.normalize(period)=='QUINZENAL' and base.day<=15:
+        due=base.replace(day=20)
+    elif pagamentos_erp.normalize(period) in ('QUINZENAL','MENSAL'):
+        due=(base.replace(day=28)+timedelta(days=4)).replace(day=5)
+    else: raise ValueError('Periodicidade do cliente não reconhecida para calcular o vencimento.')
+    while due.weekday()>=5: due+=timedelta(days=1)
+    return due
 
 
 def prepare(payload,catalog,reference):
@@ -149,13 +162,10 @@ def prepare(payload,catalog,reference):
             if not method or method['key']!=p['condicao_pagamento'] or int(p.get('valor_centavos') or 0)<=0:
                 raise ValueError('Forma de pagamento sem vínculo ERP válido.')
             installments.append({'parcela_numero':i,'pagamento_tipo':'PRZ','formas_pags_id':str(method['Id_CondPgtoERP']),
-                'vencimento':emission,'valor':money(p['valor_centavos'])})
+                'vencimento':weekday_due(date,mode).strftime('%d/%m/%Y'),'valor':money(p['valor_centavos'])})
     elif mode=='FATURADO':
         condition=pagamentos_erp.invoice_for_export(client,catalog['paymentConditions'])
-        # O vencimento é conferido na administração; periodicidade não é agenda.
-        try: due=datetime.strptime(payload.get('vencimento_erp') or '', '%Y-%m-%d').date()
-        except ValueError: raise ValueError('Informe o vencimento conferido para esta OS faturada.') from None
-        if due<date: raise ValueError('O vencimento não pode ser anterior ao envio.')
+        due=weekday_due(date,mode,client.get('period'))
         installments=[{'parcela_numero':1,'pagamento_tipo':'PRZ','formas_pags_id':condition['erp_id'],'vencimento':due.strftime('%d/%m/%Y'),'valor':money(total)}]
     else: raise ValueError('Condição de pagamento inválida.')
     return {'documento':'','data_emissao':emission,'cliente_id':str(client['erp_id']),
