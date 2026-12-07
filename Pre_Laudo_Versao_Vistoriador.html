@@ -102,7 +102,7 @@ window.pdfjsLib=pdfjsLib;
 .proof-dot.green{background:#18743B}.proof-dot.yellow{background:#151415}
 .proof-admin-review{margin-top:8px;padding:8px 10px;border-radius:8px;background:#FFF6DE;border:1px solid #151415;color:#151415;font-weight:800}
 </style>
-<link rel="stylesheet" href="vistoriador_padrao.css"><link rel="stylesheet" href="vistoriador_mobile.css"><link rel="stylesheet" href="vistoriador_acompanhamento.css"><script src="precos_compartilhados.js"></script></head><body><div class="wrap"><div class="operator-brand"><div><img class="av-logo" src="assets/brand/logo-auto-visao-branco.png" alt="Auto Visão — Vistorias Automotivas" width="235" height="64"><br><span>Pré-Laudo · Operação</span></div><span class="app-badge">Aplicação do vistoriador</span></div>
+<link rel="stylesheet" href="vistoriador_padrao.css"><link rel="stylesheet" href="vistoriador_mobile.css"><link rel="stylesheet" href="vistoriador_acompanhamento.css"><script src="precos_compartilhados.js"></script><script src="cliente_exibicao_v1.js"></script></head><body><div class="wrap"><div class="operator-brand"><div><img class="av-logo" src="assets/brand/logo-auto-visao-branco.png" alt="Auto Visão — Vistorias Automotivas" width="235" height="64"><br><span>Pré-Laudo · Operação</span></div><span class="app-badge">Aplicação do vistoriador</span></div>
 <div id="osMetaHeader" class="os-meta-header">
 <span class="os-meta-label">Data/Hora de abertura da OS</span>
 <span id="osOpenedAtDisplay" class="os-meta-value">—</span>
@@ -1905,16 +1905,45 @@ async function loadSystemConfig(){
   D.services=productsData.services;
   const paymentsResponse=await fetch('/api/catalogo/pagamentos',{headers:{Authorization:'Bearer '+authToken}});
   const paymentsData=await paymentsResponse.json();
-  if(!paymentsResponse.ok||!paymentsData.ok||!Array.isArray(paymentsData.paymentConditions))throw Error('Não foi possível carregar as formas de pagamento.');
-  D.paymentConditions=paymentsData.paymentConditions;
-  const pricesResponse=await fetch('/api/catalogo/precos',{headers:{Authorization:'Bearer '+authToken}});
-  const pricesData=await pricesResponse.json();
-  if(!pricesResponse.ok||!pricesData.ok||!pricesData.prices)throw Error('Não foi possível carregar os preços do ERP.');
-  D.prices=pricesData.prices;
-  systemConfig=data.config;
-}
-const originalSetAuthenticated=setAuthenticated;
-setAuthenticated=function(...args){originalSetAuthenticated(...args);return loadSystemConfig().then(()=>{if(selected.length)renderPrices()}).catch(e=>{$('#msg').textContent=e.message;throw e;});};
-const originalNewOS=$('#new').onclick;
-$('#new').onclick=async function(){try{await loadSystemConfig();originalNewOS();}catch(e){showOperatorNotice(e.message)}};
-</script><script src="parametros_operador_v3.js"></script><script src="vistoriador_interface_v4.js"></script><script src="coleta_maiusculas_v1.js"></script><script src="condutor_preenchimento_v1.js"></script><script src="operador_continuidade_v1.js"></script><script src="documentos_imagens_v1.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})}</script></body></html>
+  if(!paymentsResponse.ok||!paymentsData.ok||!Array.isArr…4220 tokens truncated…put[type=file]').forEach(input=>{input.value=''})}
+  owner=nextOwner;user=current;refresh.hidden=false;
+  document.getElementById('loginUser').value=current.login||'';
+  storage.put(AUTH,{token,user:current,until:Date.now()+12*60*60*1000});
+  const result=authenticate.apply(this,arguments);
+  Promise.resolve(result).then(async()=>{const record=await saved();if(record&&!active)requestId=record.state.requestId;const records=await refreshHistory();if(record&&!active&&!records?.some(o=>o.solicitacao_id===record.state.requestId))await restoreDraft(record)}).catch(()=>{historyStatus.textContent='Não foi possível carregar os cadastros. O rascunho está preservado; tente novamente com conexão.'});
+  return result;
+ };
+ const newOrder=document.getElementById('new').onclick;
+ document.getElementById('new').onclick=async function(){
+  const existing=await saved();if(existing&&!confirm('Há uma OS em preenchimento. Deseja descartar o rascunho e começar outra?'))return restoreDraft(existing);
+  active=false;await removeDraft();files={};requestId=crypto.randomUUID?.()||'os_'+Date.now()+'_'+Math.random().toString(36).slice(2);document.getElementById('clientos').value='';await newOrder.apply(this,arguments);
+  active=!document.getElementById('flow').classList.contains('hidden');if(active)await checkpoint();
+ };
+ const build=buildOSPayload;
+ buildOSPayload=function(...args){const payload=build.apply(this,args);payload.solicitacao_id=requestId;return payload};
+ window.fetch=async function(resource,options){
+  const sendingOwner=owner,sendingId=requestId;
+  const response=await nativeFetch(resource,options);const path=new URL(typeof resource==='string'?resource:resource.url,location.href).pathname;
+  if(path==='/api/os'&&options?.method==='POST'&&response.ok){const data=await response.clone().json();if(data.ok&&owner===sendingOwner&&requestId===sendingId){active=false;await removeDraft(sendingOwner);files={};requestId=null;setTimeout(refreshHistory,0)}}
+  if(response.status===401&&path.startsWith('/api/')&&!['/api/login','/api/logout'].includes(path)){
+   await checkpoint();active=false;storage.remove(AUTH);show('config');document.getElementById('loginMessage').textContent='Acesso expirado. Seu preenchimento foi preservado; entre novamente para continuar.';
+  }
+  return response;
+ };
+ document.addEventListener('change',e=>{const input=e.target;if(input instanceof HTMLInputElement&&input.type==='file'&&input.files?.[0])files[input.id]=input.files[0];schedule()},true);
+ document.addEventListener('input',schedule,true);document.addEventListener('click',()=>{setTimeout(schedule,0)},true);
+ document.addEventListener('click',e=>{if(e.target.closest('#who button')){checkpoint();storage.remove(AUTH);active=false;owner=null;home.replaceChildren();refresh.hidden=true}},true);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint();else if(!active)refreshHistory()});
+ window.addEventListener('pagehide',checkpoint);window.addEventListener('online',refreshHistory);
+ const renderBase=render;render=function(...args){const result=renderBase.apply(this,args);schedule();return result};
+ const readProof=readPaymentProof;readPaymentProof=async function(...args){await checkpoint();try{return await readProof.apply(this,args)}finally{await checkpoint()}};
+ window.operatorContinuity={checkpoint,refreshHistory,summary};
+ const access=storage.get(AUTH);
+ if(access?.token&&access.until>Date.now()){
+  document.getElementById('loginMessage').textContent='Recuperando acesso...';
+  nativeFetch(API_BASE+'/api/sessao',{headers:{Authorization:'Bearer '+access.token},cache:'no-store'}).then(async response=>{
+   if(response.status===401){storage.remove(AUTH);document.getElementById('loginMessage').textContent='Entre novamente. O rascunho será recuperado após o login.';return}
+   if(!response.ok)throw Error();const data=await response.json();if(data.ok)setAuthenticated(data.usuario,access.token);
+  }).catch(()=>{document.getElementById('loginMessage').textContent='Sem conexão para recuperar o acesso. Seu rascunho permanece salvo; tente novamente ao reconectar.'});
+ }
+})();
