@@ -1,0 +1,8 @@
+/* Situações compartilhadas entre administração e vistoriador. */
+.rev-badge{display:inline-block;padding:5px 9px;border-radius:7px;font-size:12px;font-weight:700}
+.rev-badge.pending{background:#FFF6DE;color:#151415}
+.rev-badge.approved{background:#E7F4EC;color:#18743B}
+.rev-badge.regular{background:#F6F4F5;color:#696267}
+.rev-badge.v9328-purple{background:#7C3AED;color:#FFFFFF;border-color:#6D28D9}
+.rev-badge.v9328-failure{background:#FDEEEE;color:#C9232C;border-color:#F4B5B7}
+.rev-badge.v9328-synced{background:#101010;color:#FFFFFF;border-color:#101010}

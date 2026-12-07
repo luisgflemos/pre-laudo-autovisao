@@ -102,13 +102,13 @@ window.pdfjsLib=pdfjsLib;
 .proof-dot.green{background:#18743B}.proof-dot.yellow{background:#151415}
 .proof-admin-review{margin-top:8px;padding:8px 10px;border-radius:8px;background:#FFF6DE;border:1px solid #151415;color:#151415;font-weight:800}
 </style>
-<link rel="stylesheet" href="vistoriador_padrao.css"><link rel="stylesheet" href="vistoriador_mobile.css"><script src="precos_compartilhados.js"></script></head><body><div class="wrap"><div class="operator-brand"><div><img class="av-logo" src="assets/brand/logo-auto-visao-branco.png" alt="Auto Visão — Vistorias Automotivas" width="235" height="64"><br><span>Pré-Laudo · Operação</span></div><span class="app-badge">Aplicação do vistoriador</span></div>
+<link rel="stylesheet" href="vistoriador_padrao.css"><link rel="stylesheet" href="vistoriador_mobile.css"><link rel="stylesheet" href="vistoriador_acompanhamento.css"><script src="precos_compartilhados.js"></script></head><body><div class="wrap"><div class="operator-brand"><div><img class="av-logo" src="assets/brand/logo-auto-visao-branco.png" alt="Auto Visão — Vistorias Automotivas" width="235" height="64"><br><span>Pré-Laudo · Operação</span></div><span class="app-badge">Aplicação do vistoriador</span></div>
 <div id="osMetaHeader" class="os-meta-header">
 <span class="os-meta-label">Data/Hora de abertura da OS</span>
 <span id="osOpenedAtDisplay" class="os-meta-value">—</span>
 </div>
 <section id="config"><h1>Pré-Laudo Auto Visão</h1><div class="muted">Acesso do vistoriador</div><div class="card"><label for="loginUser">Usuário</label><input id="loginUser" autocomplete="username" autocapitalize="none" placeholder="Seu login"><label for="loginPass">Senha</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Sua senha"><button class="primary" id="loginButton" type="button">ENTRAR</button><div id="loginMessage" class="muted" role="status" style="margin-top:10px"></div></div><div style="display:none"><select id="unit"></select><select id="insp"></select><button id="activate" type="button"></button><small id="counts"></small></div></section>
-<section id="home" class="hidden"><div id="who"></div><button class="primary" id="new">+ NOVA OS</button><div class="card"><b>Pendências de comprovante</b><div id="pend">0</div></div><div id="history"></div><div class="card" style="margin-top:18px"><b>Administração — Dinheiro pendente</b><div class="muted">Validação exclusiva da Administração.</div><div id="cashAdminQueue" style="margin-top:10px"></div></div></section>
+<section id="home" class="hidden"><div id="who"></div><button class="primary" id="new">+ NOVA OS</button><div class="card"><b>Aguardando conferência</b><div id="pend">0</div></div><div id="history"></div><div class="card" style="margin-top:18px"><b>Administração — Dinheiro pendente</b><div class="muted">Validação exclusiva da Administração.</div><div id="cashAdminQueue" style="margin-top:10px"></div></div></section>
 <section id="flow" class="hidden"><ol class="step-progress" aria-label="Etapas da ordem de serviço"><li data-progress-step="1"><span class="step-number">1</span>Cliente</li><li data-progress-step="2"><span class="step-number">2</span>Veículo</li><li data-progress-step="3"><span class="step-number">3</span>Serviços</li><li data-progress-step="4"><span class="step-number">4</span>Pagamento</li></ol><h1 id="title"></h1><p class="operator-step-help">Os campos com asterisco são obrigatórios para esta OS.</p>
 <div id="clientbanner" class="card hidden" style="position:sticky;top:6px;z-index:10;box-shadow:0 2px 8px rgba(0,0,0,.08)">
   <div id="bannername" style="font-weight:800;font-size:16px"></div>
@@ -184,7 +184,264 @@ function ensureOSOpenedAt(){
   if(el&&osOpenedAt)el.textContent=formatOSDateTime(osOpenedAt);
 }
 
-const D={"clients": [], "inspectors": [], "units": [], "services": [], "models": {"AGRALE": ["MARRUÁ"], "ALFA ROMEO": ["145", "147", "156", "159", "GIULIA", "STELVIO"], "AUDI": ["A1", "A3", "A4", "A5", "A6", "A7", "A8", "Q3", "Q5", "Q7", "Q8", "E-TRON", "Q4 E-TRON", "Q6 E-TRON", "RS3", "RS4", "RS5", "RS6", "TT"], "BMW": ["SÉRIE 1", "SÉRIE 2", "SÉRIE 3", "SÉRIE 4", "SÉRIE 5", "SÉRIE 7", "X1", "X2", "X3", "X4", "X5", "X6", "X7", "IX", "I3", "I4", "I5", "I7", "Z4"], "BYD": ["DOLPHIN", "DOLPHIN MINI", "DOLPHIN GS", "KING", "SEAL", "SONG PLUS", "SONG PRO", "YUAN PLUS", "YUAN PRO", "TAN", "HAN", "SHARK"], "CAOA CHERY": ["ARRIZO 5", "ARRIZO 6", "TIGGO 2", "TIGGO 3X", "TIGGO 5X", "TIGGO 7", "TIGGO 8"], "CHEVROLET": ["AGILE", "ASTRA", "BLAZER", "CAMARO", "CAPTIVA", "CELTA", "CLASSIC", "COBALT", "CORSA", "CRUZE", "EQUINOX", "JOY", "MERIVA", "MONTANA", "ONIX", "PRISMA", "S10", "SONIC", "SPIN", "TRACKER", "TRAILBLAZER", "VECTRA", "ZAFIRA"], "CHRYSLER": ["300C", "CARAVAN", "PT CRUISER", "TOWN & COUNTRY"], "CITROËN": ["AIRCROSS", "BASALT", "BERLINGO", "C3", "C3 AIRCROSS", "C4", "C4 CACTUS", "C4 LOUNGE", "C5", "JUMPER", "JUMPY", "XSARA PICASSO"], "DAF": ["CF", "XF"], "DODGE": ["CHALLENGER", "CHARGER", "DURANGO", "JOURNEY", "RAM"], "FIAT": ["ARGO", "BRAVA", "BRAVO", "CRONOS", "DOBLÒ", "DUCATO", "FASTBACK", "FIORINO", "FREEMONT", "GRAND SIENA", "IDEA", "LINEA", "MAREA", "MOBI", "PALIO", "PULSE", "PUNTO", "SIENA", "STILO", "STRADA", "TORO", "UNO"], "FORD": ["BRONCO", "COURIER", "ECOSPORT", "EDGE", "ESCORT", "F-1000", "F-250", "FIESTA", "FOCUS", "FUSION", "KA", "MAVERICK", "MUSTANG", "RANGER", "TERRITORY", "TRANSIT"], "GAC": ["AION ES", "AION V", "AION Y", "HYPTEC HT"], "GEELY": ["EX2", "EX5"], "GWM": ["HAVAL H6", "ORA 03", "ORA 5", "TANK 300", "WEY 07"], "HONDA": ["ACCORD", "CITY", "CIVIC", "CR-V", "FIT", "HR-V", "WR-V", "CG 125", "CG 150", "CG 160", "BIZ", "CB 300", "CB 500", "CB 650", "NC 750", "PCX", "XRE 190", "XRE 300"], "HYUNDAI": ["AZERA", "CRETA", "ELANTRA", "HB20", "HB20S", "I30", "IX35", "SANTA FE", "SONATA", "TUCSON", "VERACRUZ"], "IVECO": ["DAILY", "EUROCARGO", "TECTOR", "S-WAY", "STRALIS"], "JAC": ["E-JS1", "E-JS4", "IEV20", "J2", "J3", "J5", "J6", "T40", "T50", "T60", "T8"], "JAGUAR": ["E-PACE", "F-PACE", "F-TYPE", "I-PACE", "XE", "XF", "XJ"], "JEEP": ["CHEROKEE", "COMMANDER", "COMPASS", "GRAND CHEROKEE", "RENEGADE", "WRANGLER"], "KIA": ["BONGO", "CARNIVAL", "CERATO", "E…5707 tokens truncated…PLA':'FATURADO',
+const D={"clients": [], "inspectors": [], "units": [], "services": [], "models": {"AGRALE": ["MARRUÁ"], "ALFA ROMEO": ["145", "147", "156", "159", "GIULIA", "STELVIO"], "AUDI": ["A1", "A3", "A4", "A5", "A6", "A7", "A8", "Q3", "Q5", "Q7", "Q8", "E-TRON", "Q4 E-TRON", "Q6 E-TRON", "RS3", "RS4", "RS5", "RS6", "TT"], "BMW": ["SÉRIE 1", "SÉRIE 2", "SÉRIE 3", "SÉRIE 4", "SÉRIE 5", "SÉRIE 7", "X1", "X2", "X3", "X4", "X5", "X6", "X7", "IX", "I3", "I4", "I5", "I7", "Z4"], "BYD": ["DOLPHIN", "DOLPHIN MINI", "DOLPHIN GS", "KING", "SEAL", "SONG PLUS", "SONG PRO", "YUAN PLUS", "YUAN PRO", "TAN", "HAN", "SHARK"], "CAOA CHERY": ["ARRIZO 5", "ARRIZO 6", "TIGGO 2", "TIGGO 3X", "TIGGO 5X", "TIGGO 7", "TIGGO 8"], "CHEVROLET": ["AGILE", "ASTRA", "BLAZER", "CAMARO", "CAPTIVA", "CELTA", "CLASSIC", "COBALT", "CORSA", "CRUZE", "EQUINOX", "JOY", "MERIVA", "MONTANA", "ONIX", "PRISMA", "S10", "SONIC", "SPIN", "TRACKER", "TRAILBLAZER", "VECTRA", "ZAFIRA"], "CHRYSLER": ["300C", "CARAVAN", "PT CRUISER", "TOWN & COUNTRY"], "CITROËN": ["AIRCROSS", "BASALT", "BERLINGO", "C3", "C3 AIRCROSS", "C4", "C4 CACTUS", "C4 LOUNGE", "C5", "JUMPER", "JUMPY", "XSARA PICASSO"], "DAF": ["CF", "XF"], "DODGE": ["CHALLENGER", "CHARGER", "DURANGO", "JOURNEY", "RAM"], "FIAT": ["ARGO", "BRAVA", "BRAVO", "CRONOS", "DOBLÒ", "DUCATO", "FASTBACK", "FIORINO", "FREEMONT", "GRAND SIENA", "IDEA", "LINEA", "MAREA", "MOBI", "PALIO", "PULSE", "PUNTO", "SIENA", "STILO", "STRADA", "TORO", "UNO"], "FORD": ["BRONCO", "COURIER", "ECOSPORT", "EDGE", "ESCORT", "F-1000", "F-250", "FIESTA", "FOCUS", "FUSION", "KA", "MAVERICK", "MUSTANG", "RANGER", "TERRITORY", "TRANSIT"], "GAC": ["AION ES", "AION V", "AION Y", "HYPTEC HT"], "GEELY": ["EX2", "EX5"], "GWM": ["HAVAL H6", "ORA 03", "ORA 5", "TANK 300", "WEY 07"], "HONDA": ["ACCORD", "CITY", "CIVIC", "CR-V", "FIT", "HR-V", "WR-V", "CG 125", "CG 150", "CG 160", "BIZ", "CB 300", "CB 500", "CB 650", "NC 750", "PCX", "XRE 190", "XRE 300"], "HYUNDAI": ["AZERA", "CRETA", "ELANTRA", "HB20", "HB20S", "I30", "IX35", "SANTA FE", "SONATA", "TUCSON", "VERACRUZ"], "IVECO": ["DAILY", "EUROCARGO", "TECTOR", "S-WAY", "STRALIS"], "JAC": ["E-JS1", "E-JS4", "IEV20", "J2", "J3", "J5", "J6", "T40", "T50", "T60", "T8"], "JAGUAR": ["E-PACE", "F-PACE", "F-TYPE", "I-PACE", "XE", "XF", "XJ"], "JEEP": ["CHEROKEE", "COMMANDER", "COMPASS", "GRAND CHEROKEE", "RENEGADE", "WRANGLER"], "KIA": ["BONGO", "CARNIVAL", "CERATO", "EV5", "NIRO", "PICANTO", "SORENTO", "SOUL", "SPORTAGE", "STINGER"], "LAND ROVER": ["DEFENDER", "DISCOVERY", "DISCOVERY SPORT", "FREELANDER", "RANGE ROVER", "RANGE ROVER EVOQUE", "RANGE ROVER SPORT", "RANGE ROVER VELAR"], "LEXUS": ["ES", "IS", "NX", "RX", "UX"], "MAN": ["TGX", "TGS"], "MERCEDES-BENZ": ["CLASSE A", "CLASSE B", "CLASSE C", "CLASSE E", "CLASSE S", "CLA", "CLS", "GLA", "GLB", "GLC", "GLE", "GLS", "SPRINTER", "ACCELO", "ATEGO", "ACTROS"], "MINI": ["COOPER", "COUNTRYMAN", "PACEMAN"], "MITSUBISHI": ["AIRTREK", "ASX", "ECLIPSE CROSS", "L200", "LANCER", "OUTLANDER", "PAJERO", "PAJERO SPORT"], "NISSAN": ["FRONTIER", "GRAND LIVINA", "KICKS", "LEAF", "LIVINA", "MARCH", "PATHFINDER", "SENTRA", "TIIDA", "VERSA", "X-TRAIL"], "PEUGEOT": ["2008", "206", "207", "208", "3008", "307", "308", "408", "5008", "BOXER", "EXPERT", "PARTNER"], "PORSCHE": ["718", "911", "CAYENNE", "MACAN", "PANAMERA", "TAYCAN"], "RAM": ["1500", "2500", "3500", "CLASSIC", "RAMPAGE"], "RENAULT": ["CAPTUR", "CLIO", "DUSTER", "FLUENCE", "KANGOO", "KWID", "LOGAN", "MASTER", "MEGANE", "OROCH", "SANDERO", "SCENIC", "SYMBOL"], "SCANIA": ["P", "G", "R", "S", "K"], "SUBARU": ["FORESTER", "IMPREZA", "LEGACY", "OUTBACK", "XV"], "SUZUKI": ["GRAND VITARA", "JIMNY", "S-CROSS", "SWIFT", "VITARA"], "TOYOTA": ["BANDEIRANTE", "CAMRY", "COROLLA", "COROLLA CROSS", "ETIOS", "HILUX", "PRIUS", "RAV4", "SW4", "YARIS", "YARIS CROSS"], "VOLKSWAGEN": ["AMAROK", "BORA", "FOX", "FUSCA", "GOL", "GOLF", "JETTA", "KOMBI", "NIVUS", "PARATI", "PASSAT", "POLO", "SAVEIRO", "SPACEFOX", "T-CROSS", "TAOS", "TIGUAN", "TOUAREG", "UP", "VIRTUS", "VOYAGE", "DELIVERY", "CONSTELLATION", "METEOR"], "VOLVO": ["C30", "C40", "EX30", "EX40", "EX90", "S40", "S60", "S90", "V40", "V60", "XC40", "XC60", "XC90", "FH", "FM", "VM"], "YAMAHA": ["CRYPTON", "FACTOR", "FAZER 150", "FAZER 250", "FLUO", "LANDER", "MT-03", "MT-07", "MT-09", "NMAX", "R3", "TÉNÉRÉ", "XJ6", "XTZ 125", "XTZ 250"], "OUTRA": ["OUTRO / NÃO LOCALIZADO"]}, "prices": {}, "priceTableMeta": {"erp_id": null, "standard_name": "Tabela Padrão", "commercial_names": [], "rule": "price_index 0 => standard; index N => Nth commercial column; zero price => standard fallback"}, "paymentConditions": [{"key": "PIX", "label": "PIX", "Id_CondPgtoERP": null}, {"key": "DEBITO", "label": "Cartão Débito", "Id_CondPgtoERP": null}, {"key": "CREDITO_1X", "label": "Cartão Crédito 1X", "Id_CondPgtoERP": null}, {"key": "CREDITO_2X", "label": "Cartão Crédito 2X", "Id_CondPgtoERP": null}, {"key": "DINHEIRO", "label": "Dinheiro", "Id_CondPgtoERP": null}], "integrationSchema": {"client_erp_id": null, "unit_erp_id": null, "inspector_erp_id": null, "service_erp_id": null, "price_table_erp_id": null, "payment_condition_erp_id": null, "brand_model_are_text": true}},$=x=>document.querySelector(x),$$=x=>[...document.querySelectorAll(x)];let step=1,client=null,kind='Individual',loc='Base',hist=[],brand='',model='',selected=[],paymentMode='FATURADO',paymentParts=[],nextOsId=10001,nextPaymentPartId=1;
+$('#clearServiceSearch').onclick=()=>{
+  const q=$('#serviceq');
+  q.value='';
+  // Dispara exatamente o mesmo fluxo que ocorre ao apagar o último caractere
+  // pelo teclado, garantindo que estado interno + tabela sejam recalculados.
+  q.dispatchEvent(new Event('input',{bubbles:true}));
+  q.focus();
+};
+
+function show(x){['config','home','flow'].forEach(y=>$('#'+y).classList.toggle('hidden',y!==x))}
+$('#counts').textContent=`Base real: ${D.clients.length} clientes · ${D.inspectors.length} vistoriadores · ${D.units.length} unidades · ${D.services.length} serviços · ${D.priceTableMeta.commercial_names.length} tabelas comerciais. Base operacional de veículos: ${Object.keys(D.models).length} marcas.`;
+$('#unit').innerHTML='<option></option>'+D.units.map(x=>`<option value="${x.id}">${x.name}</option>`).join('');$('#insp').innerHTML='<option></option>'+D.inspectors.map(x=>`<option>${x}</option>`).join('');
+let authToken=null;
+function setAuthenticated(user,token){
+  const unit=$('#unit'), insp=$('#insp');
+  if(![...unit.options].some(x=>x.value===user.unidade_id))unit.add(new Option(user.unidade_nome,user.unidade_id));
+  unit.value=user.unidade_id;
+  if(![...insp.options].some(x=>x.value===user.vistoriador_nome))insp.add(new Option(user.vistoriador_nome,user.vistoriador_nome));
+  insp.value=user.vistoriador_nome;
+  authToken=token;
+  $('#who').textContent='';
+  const title=document.createElement('h1');title.textContent=user.unidade_nome;
+  const name=document.createElement('div');name.textContent=user.vistoriador_nome;
+  const logout=document.createElement('button');logout.textContent='SAIR';logout.style.marginTop='10px';
+  logout.onclick=async()=>{try{await fetch(API_BASE+'/api/logout',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+authToken},body:'{}'})}catch(e){}authToken=null;show('config');$('#loginPass').value='';};
+  $('#who').append(title,name,logout);show('home');
+}
+async function loginPreLaudo(){
+  const btn=$('#loginButton'),msg=$('#loginMessage');
+  btn.disabled=true;msg.textContent='Autenticando...';
+  try{
+    const response=await fetch(API_BASE+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:$('#loginUser').value,senha:$('#loginPass').value})});
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.erro||'Não foi possível autenticar.');
+    $('#loginPass').value='';msg.textContent='';setAuthenticated(data.usuario,data.token);
+  }catch(e){msg.textContent=e.message}finally{btn.disabled=false}
+}
+$('#loginButton').onclick=loginPreLaudo;
+$('#loginPass').addEventListener('keydown',e=>{if(e.key==='Enter')loginPreLaudo()});
+function picker(input,box,items,label,onpick){let q=$(input).value.toLowerCase();let a=items.filter(x=>label(x).toLowerCase().includes(q)).slice(0,40);$(box).classList.remove('hidden');$(box).innerHTML=a.map((x,i)=>`<button class="result" data-pick="${i}">${label(x)}</button>`).join('')||'<span class="muted">Nenhum resultado</span>';$$(`${box} [data-pick]`).forEach(b=>b.onclick=()=>{onpick(a[+b.dataset.pick]);$(box).classList.add('hidden')})}
+function normPeriod(x){return (x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function clientIsForcedCash(){return client&&normPeriod(client.period).includes('vista')}
+function setPaymentMode(mode){
+  if(clientIsForcedCash())mode='A_VISTA';
+  paymentMode=mode;
+  let box=$('#osPayChoice'); if(!client){box.classList.add('hidden');return}
+  box.classList.toggle('hidden',step!==4);
+  let inv=$('#chooseInvoice'), av=$('#chooseCash'), hint=$('#osPayHint');
+  inv.classList.toggle('on',paymentMode==='FATURADO'); av.classList.toggle('on',paymentMode==='A_VISTA');
+  inv.disabled=clientIsForcedCash();
+  inv.textContent=clientIsForcedCash()?'Faturar':'Faturar — '+client.period;
+  hint.textContent=clientIsForcedCash()
+    ?'Cliente À Vista: pagamento obrigatório no ato.'
+    :(paymentMode==='FATURADO'?'Esta OS seguirá o faturamento '+client.period.toLowerCase()+'.':'Exceção desta OS: pagamento obrigatório no ato.');
+  renderBanner();
+  if(step===4){
+    renderPrices();
+    $('#payarea').classList.toggle('hidden',paymentMode!=='A_VISTA');
+    if(paymentMode==='A_VISTA')renderPaymentParts();
+    $('#payrule').innerHTML=paymentMode==='A_VISTA'
+      ?'<b>À Vista</b><br><small>Pagamento obrigatório nesta OS. Selecione a condição de pagamento.</small>'
+      :`<b>Faturado</b><br><small>Periodicidade do cliente: ${client.period}. Faturado Global: a condição do ERP será vinculada pelo cadastro do cliente.</small>`;
+  }
+}
+$('#chooseInvoice').onclick=()=>setPaymentMode('FATURADO');
+$('#chooseCash').onclick=()=>setPaymentMode('A_VISTA');
+// Busca de clientes por nome fantasia ou razão social, sem alterar o cadastro original.
+function normalizeClientSearch(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim()}
+function clientDisplayName(x){return String(x.fantasy||'').trim()||String(x.name||'').trim()}
+function clientSearch(){
+  const term=normalizeClientSearch($('#q').value);
+  const matches=D.clients.filter(x=>normalizeClientSearch(x.fantasy).includes(term)||normalizeClientSearch(x.name).includes(term)).slice(0,40);
+  const box=$('#results');box.classList.remove('hidden');box.replaceChildren();
+  if(!matches.length){const empty=document.createElement('span');empty.className='muted';empty.textContent='Nenhum resultado';box.append(empty);return}
+  matches.forEach(x=>{
+    const button=document.createElement('button');button.type='button';button.className='result';
+    const fantasy=document.createElement('b');fantasy.textContent=clientDisplayName(x);
+    const legal=document.createElement('small');legal.textContent='Razão social: '+(x.name||'');
+    button.append(fantasy,document.createElement('br'),legal);
+    button.onclick=()=>{
+      client=x;$('#q').value=clientDisplayName(x);box.classList.add('hidden');
+      const chosen=$('#chosen');chosen.classList.remove('hidden');chosen.replaceChildren();
+      const name=document.createElement('b');name.textContent=clientDisplayName(x);
+      const details=document.createElement('small');details.textContent='Razão social: '+(x.name||'')+' · '+x.period;
+      chosen.append(name,document.createElement('br'),details);
+      setPaymentMode(clientIsForcedCash()?'A_VISTA':'FATURADO');
+    };
+    box.append(button);
+  });
+}
+$('#q').oninput=clientSearch;$('#q').onfocus=clientSearch;
+const brands=Object.keys(D.models).sort();function brandSearch(){picker('#brandq','#brandresults',brands,x=>x,x=>{brand=x;model='';$('#brandq').value=x;$('#brandchosen').classList.remove('hidden');$('#brandchosen').innerHTML='<b>'+x+'</b>';$('#modelq').disabled=false;$('#modelq').value='';$('#modelq').placeholder='Digite para buscar modelo...';$('#modelchosen').classList.add('hidden')})}$('#brandq').oninput=brandSearch;$('#brandq').onfocus=brandSearch;
+function modelSearch(){if(!brand)return;picker('#modelq','#modelresults',D.models[brand],x=>x,x=>{model=x;$('#modelq').value=x;$('#modelchosen').classList.remove('hidden');$('#modelchosen').innerHTML='<b>'+x+'</b>'})}$('#modelq').oninput=modelSearch;$('#modelq').onfocus=modelSearch;
+$('#brandModel').addEventListener('input',e=>{
+  let v=e.target.value.trim(),i=v.indexOf('/');
+  if(i>0){brand=v.slice(0,i).trim();model=v.slice(i+1).trim()}
+  else {brand=v;model=''}
+  $('#brandq').value=brand;$('#modelq').value=model;
+});
+function renderServices(){let q=$('#serviceq').value.toLowerCase();let a=D.services.filter(x=>x.kind===kind&&x.name.toLowerCase().includes(q)&&!selected.some(s=>s.code===x.code));$('#servicelist').innerHTML=a.map(x=>`<div class="check"><span style="flex:1"><b>${x.name}</b><br><small>ERP ${x.code}</small></span><button type="button" class="addsvc" data-code="${x.code}" style="width:48px;min-height:42px;padding:0;font-size:24px">+</button></div>`).join('')||'<span class="muted">Nenhum outro serviço encontrado.</span>';$$('.addsvc').forEach(b=>b.onclick=()=>{let x=D.services.find(s=>s.code===b.dataset.code);if(x&&!selected.some(s=>s.code===x.code))selected.push(x);renderServices();renderSelected();serviceSearch();renderPrices()})}$('#serviceq').oninput=renderServices;
+function renderSelected(){let box=$('#selectedbox');box.classList.toggle('hidden',!selected.length);$('#selectedcount').textContent=selected.length;$('#selectedlist').innerHTML=selected.map(x=>`<div class="check"><span style="flex:1"><b>${x.name}</b><br><small>ERP ${x.code}</small></span><button type="button" class="remsvc" data-code="${x.code}" style="width:48px;min-height:42px;padding:0;font-size:20px">×</button></div>`).join('');$$('.remsvc').forEach(b=>b.onclick=()=>{selected=selected.filter(x=>x.code!==b.dataset.code);renderSelected();renderServices();renderPrices()})}
+function isParticularClient(){
+  return !!client&&(client.type==='PARTICULAR'||(client.name||'').trim().toLowerCase()==='particular');
+}
+function resolveServicePriceBase(service){
+ const p=D.prices[service.code];
+ if(!p)return {referenceCents:0,chargedCents:0,source:'NOT_FOUND',label:'Preço não cadastrado',editable:true};
+ const detail=erpPriceDetail(p,client);
+ return {...detail,referenceCents:detail.cents,chargedCents:detail.cents,editable:false};
+}
+function resolveServicePrice(service){
+  const p=resolveServicePriceBase(service);
+  p.editable=!!(systemConfig&&systemConfig.clients[client?.id_interno]?.price);
+  p.label=p.editable?'Preço autorizado pelo cliente':p.label.replace(' — editável','');
+  return p;
+}
+function moneyInputFromCents(c){return (c/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function renderPrices(){
+  let show=cash()&&selected.length;
+  $('#prices').classList.toggle('hidden',!show);
+  if(!show){$('#pricerows').innerHTML='';total();return}
+  let previous={};document.querySelectorAll('#pricerows .price').forEach(el=>previous[el.dataset.code]=cents(el));
+  $('#pricerows').innerHTML=selected.map(s=>{
+    let p=resolveServicePrice(s),charged=previous[s.code]!==undefined?previous[s.code]:p.chargedCents;
+    let ref=(p.referenceCents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+    if(!p.editable)charged=p.chargedCents;
+    if(p.editable)return `<div class="check"><span style="flex:1"><b>${s.name}</b><br><small>${p.label}${p.referenceCents?' · Referência: '+ref:''}</small></span><div style="min-width:145px;flex:0 0 145px"><label style="font-size:11px">Preço a cobrar</label><input class="price" style="width:100%;min-height:48px;margin:0;padding:10px" data-code="${s.code}" data-source="${p.source}" data-reference="${p.referenceCents}" data-editable="1" inputmode="numeric" value="${moneyInputFromCents(charged)}" oninput="moneyMask(this);total()"></div></div>`;
+    let value=(charged/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+    return `<div class="check"><span style="flex:1"><b>${s.name}</b><br><small>🔒 ${p.label}</small></span><b>${value}</b><input type="hidden" class="price" data-code="${s.code}" data-source="${p.source}" data-reference="${p.referenceCents}" data-editable="0" value="${charged}"></div>`;
+  }).join('');
+  total();
+}
+function cents(el){if(!el)return 0;if(el.type==='hidden')return parseInt(el.value||'0',10)||0;let d=(el.value||'').replace(/\D/g,'');return d?parseInt(d,10):0}
+
+function moneyMask(el){let d=el.value.replace(/\D/g,'').slice(0,12);if(!d){el.value='';return}el.value=(parseInt(d,10)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function totalCents(){return $$('.price').reduce((a,x)=>a+cents(x),0)}
+function total(){let v=totalCents()/100;$('#total').textContent=v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+$$('[data-kind]').forEach(b=>b.onclick=()=>{$$('[data-kind]').forEach(x=>x.classList.remove('on'));b.classList.add('on');kind=b.dataset.kind;selected=[];$('#serviceq').value='';renderServices();renderSelected();renderPrices()});$$('[data-loc]').forEach(b=>b.onclick=()=>{$$('[data-loc]').forEach(x=>x.classList.remove('on'));b.classList.add('on');loc=b.dataset.loc});
+function cash(){return !!client&&paymentMode==='A_VISTA'}
+function renderBanner(){
+  const b=$('#clientbanner');
+  if(!client||step===1){b.classList.add('hidden');return}
+  b.classList.remove('hidden');$('#bannername').textContent=client.name;
+  const av=cash(),st=$('#bannerstatus');
+  if(av){st.textContent='À VISTA · PAGAMENTO OBRIGATÓRIO';st.style.background='#FDEEEE';st.style.color='#A81D25';st.style.border='1px solid #F4B5B7'}
+  else{st.textContent='FATURADO · '+client.period.toUpperCase();st.style.background='#E7F4EC';st.style.color='#18743B';st.style.border='1px solid #A9D3B8'}
+}
+function render(){
+  renderBanner();[1,2,3,4].forEach(n=>$('#s'+n).classList.toggle('hidden',n!==step));
+  $('#title').textContent=step+'/4 — '+['','Cliente','Veículo','Serviços','Pagamento'][step];
+  $('#next').textContent=step===4?'ENVIAR OS':'Continuar';
+  if(step===3){renderServices();renderSelected();$('#prices').classList.add('hidden')}
+  if(step===4){
+    setPaymentMode(clientIsForcedCash()?'A_VISTA':paymentMode);
+    if(cash())renderPaymentParts();
+    renderPaymentStatus();
+    let c=cash();$('#payarea').classList.toggle('hidden',!c);
+    $('#payrule').innerHTML=c
+      ?'<b>À Vista</b><br><small>Pagamento obrigatório nesta OS. Selecione a condição de pagamento.</small>'
+      :`<b>Faturado</b><br><small>Periodicidade do cliente: ${client.period}. Faturado Global: a condição do ERP será vinculada pelo cadastro do cliente.</small>`;
+    let priceEls={};document.querySelectorAll('#pricerows .price').forEach(e=>priceEls[e.dataset.code]=e);
+    let lines=selected.map(x=>{
+      if(!c)return '• '+x.name;
+      let el=priceEls[x.code],pc=cents(el),val=pc/100;
+      return '• '+x.name+' — <b>'+(pc?val.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'PREÇO NÃO INFORMADO')+'</b>';
+    }).join('<br>');
+    let tot=totalCents()/100;
+    let cond=c?paymentParts.map(p=>(D.paymentConditions.find(x=>x.key===p.key)?.label||'')+' '+((p.value||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})).join(' + '):'Faturado';
+    $('#summary').innerHTML=`<b>Resumo</b><br>Cliente: ${client.name}<br>Pagamento da OS: <b>${c?'À Vista — '+cond:'Faturado — '+client.period}</b><br>Placa: ${$('#plate').value}<br>Veículo: ${brand} ${model}<br>Vistoria: ${loc}<br>Serviços:<br>${lines}${c?'<hr><b>TOTAL DA OS — '+tot.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+'</b><br><span id="sumproof"></span><br><span id="sumvalidation"></span>':''}`;
+    
+  }
+}
+function valid(){
+  if(step===1){let r=systemConfig?.clients[client?.id_interno]||{};return client&&$('#driver').value&&(!r.cpf||$('#cpf').value)&&(!r.email||$('#email').value)&&(!r.phone||$('#phone').value);}
+  if(step===2)return $('#plate').value&&brand&&model;
+  if(step===3)return selected.length>0;
+  if(step===4&&cash()&&totalCents()===0)return selected.length>0;
+  if(step===4)return !cash()||(paymentDistributionComplete()&&paymentParts.every(p=>!paymentNeedsProof(p)||p.proofAttached)&&[...document.querySelectorAll('#pricerows .price')].length===selected.length&&[...document.querySelectorAll('#pricerows .price')].every(x=>cents(x)>=0));
+}
+$('#new').onclick=()=>{if(!authToken){show('config');return;}
+  setOSOpenedAtNow();step=1;client=null;brand='';model='';selected=[];paymentMode='FATURADO';paymentParts=[];['q','driver','cpf','email','phone','plate','brandq','modelq','serviceq'].forEach(x=>$('#'+x).value='');$('#brandModel').value='';$('#chosen').classList.add('hidden');$('#osPayChoice').classList.add('hidden');paymentParts=[];$('#brandchosen').classList.add('hidden');$('#modelchosen').classList.add('hidden');$('#modelq').disabled=true;
+window.driverAutofillGuard?.reset();
+['cnhcam','cnhfile','crlvcam','crlvfile','platecam','oscam','osfile'].forEach(x=>{let e=$('#'+x);if(e)e.value=''});
+['cnhpreview','platepreview','ospreview','cnhstatus'].forEach(x=>$('#'+x)?.classList.add('hidden'));
+show('flow');render()};
+function buildOSPayload(osId){
+  window.driverAutofillGuard?.restore();
+  validatePaymentParts();
+  var itens=selected.map(function(x){
+    var rp=resolveServicePrice(x);
+    var el=[...document.querySelectorAll('#pricerows .price')].find(function(e){return e.dataset.code===x.code});
+    var cobrado=cash()?cents(el):rp.referenceCents;
+    var referencia=parseInt((el&&el.dataset.reference)||rp.referenceCents||0,10);
+    return {
+      servico:x.name,
+      servico_erp_id:x.erp_id||x.id_interno||('SRV_'+x.code.replace('.','_')),
+      preco_referencia_centavos:referencia,
+      preco_cobrado_centavos:cobrado,
+      preco_origem:(el&&el.dataset.source)||rp.source,
+      preco_editado:!!el&&el.dataset.editable==='1'&&cobrado!==referencia
+    };
+  });
+
+  var pagamentos=cash()?paymentParts.filter(p=>p.key).map(function(p){
+    var v=p.proofRead?proofValidationFor(p):null;
+    return {
+      condicao_pagamento:p.key,
+      Id_CondPgtoERP:D.paymentConditions.find(c=>c.key===p.key)?.Id_CondPgtoERP||p.Id_CondPgtoERP||null,
+      valor_centavos:Number(p.value)||0,
+      validated:!!p.validated,
+      cashCode:p.cashCode||null,
+      identificador_manual:p.manualIdentifier||null,
+      comprovante_nome:p.proofName||null,
+      comprovante_anexado:!!p.proofAttached,
+      comprovante_imagem:p.proofDataUrl||null,
+      comprovante_leitura:p.proofRead?{
+        condicao:p.proofRead.condition||null,
+        valor_centavos:p.proofRead.valueCents,
+        data_hora:p.proofRead.timestamp||null,
+        id_transacao:p.proofRead.transactionId||null,
+        tipo_identificador:p.proofRead.condition==='PIX'?'PIX_ID_TRANSACAO':(p.proofRead.transactionId?'AUT':null),
+        validacao:v
+      }:null
+    };
+  }):[];
+
+  var needsReview=pagamentos.some(function(p){
+    return p.condicao_pagamento==='DINHEIRO' ||
+      (p.comprovante_leitura && p.comprovante_leitura.validacao && p.comprovante_leitura.validacao.needsReview);
+  });
+
+  return {
+    id_interno:null, // Gerado exclusivamente pelo servidor SQLite
+    erp_id:null,
+    aberta_em:osOpenedAt?osOpenedAt.toISOString():null,
+    enviada_em:new Date().toISOString(),
+    unidade_id:$('#unit').value||null,
+    unidade_nome:$('#unit').selectedOptions.length?$('#unit').selectedOptions[0].textContent:null,
+    vistoriador:$('#insp').value||null,
+    cliente_id:client.id_interno||null,
+    cliente_erp_id:client.erp_id||null,
+    cliente_nome:client.name,
+    placa:$('#plate').value,
+    marca:brand,
+    modelo:model,
+    local_vistoria:loc,
+    condutor:$('#driver').value,
+    cpf:$('#cpf').value,
+    email:$('#email').value,
+    celular:$('#phone').value,
+    requisicao_cliente:$('#clientos').value||null,
+    pagamento_os:paymentMode,
+    status_pagamento:getPaymentStatus(),
+    periodicidade_cliente:client.period,
+    tabela_preco_indice:client.price_index,
+    tabela_preco_erp_id:null,
+    condicao_pagamento:cash()?'MULTIPLA':'FATURADO',
     Id_CondPgtoERP:null,
     total_centavos:totalCents(),
     status_conferencia:needsReview?'REVISAO_ADMINISTRATIVA':'VALIDADA',

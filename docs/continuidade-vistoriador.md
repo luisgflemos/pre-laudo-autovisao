@@ -31,6 +31,12 @@ cliente, placa, veículo, unidade, vistoriador, data, serviços, valores,
 formas de pagamento e situação. Não expõe CPF, documentos ou identificadores
 dos comprovantes no resumo.
 
+Os cartões priorizam cliente, placa, veículo, serviços e preço. O número da OS
+fica como referência discreta no resumo. Os badges usam `status_os.css`,
+compartilhado com a administração. O ícone do cabeçalho atualiza somente o
+acompanhamento, sem recarregar a página. A recuperação do rascunho é automática;
+não há botão de retomar ocupando a tela inicial.
+
 ## Imagens e OCR
 
 Fotos JPEG/PNG são dimensionadas antes da decodificação para OCR e preview.
