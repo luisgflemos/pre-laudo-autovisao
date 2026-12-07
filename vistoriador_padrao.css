@@ -111,6 +111,9 @@ label[data-operator-field] .optional-mark{margin-left:0}
 .pay-proof .proof-read-box{width:100%;min-width:0;overflow-wrap:anywhere}
 /* Na conferência final, as ações vêm depois do resumo, sem cobrir valores. */
 #flow:has(#s4:not(.hidden))>.sticky{position:static}
+/* Payment overview: grid gap owns spacing; padding stays inside equal cards. */
+#s4{align-items:stretch}
+#s4>#payrule,#s4>#paymentStatusCard{box-sizing:border-box;margin:0!important;height:auto;align-self:stretch}
 @media(max-width:600px){
   .pay-proof-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .pay-proof-actions .pay-proof-btn{width:100%;min-width:0}
