@@ -52,39 +52,43 @@
   }
   document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button.nav');if(b&&PAGINAS[b.dataset.page])carregar(PAGINAS[b.dataset.page]);if(b&&b.dataset.page==='Integração ERP')carregarErp()});
 
-  /* Integração ERP: usuário e senha da API do ERPFlex. */
+  /* Cadastro único: Consolidadora para cargas e APIs exclusivas por unidade. */
   let erp=null;
   function montarErp(){
     if(erp)return erp;
     const page=document.querySelector('section.page[data-name="Integração ERP"]');if(!page)return null;
-    const estado=el('div',{className:'integ-status'});
-    const usuario=el('input',{id:'erp-acesso-usuario',type:'text',autocomplete:'off',spellcheck:false,placeholder:'Usuário da API do ERPFlex'});
-    const senha=el('input',{id:'erp-acesso-senha',type:'password',autocomplete:'new-password',placeholder:'Senha da API'});
-    const msg=el('div',{className:'feedback',role:'status'});
-    const salvar=el('button',{type:'submit',className:'primary',textContent:'Salvar acesso'});
-    const remover=el('button',{type:'button',className:'secondary',textContent:'Remover acesso'});
-    const form=el('form',{className:'integ-form'},el('div',{className:'user-grid'},campo(usuario.id,'Usuário',usuario),campo(senha.id,'Senha',senha)),el('small',{className:'integ-help',textContent:'Deixe a senha vazia para manter a atual e alterar só o usuário. Depois de salvar, use os botões de atualização abaixo para fazer a primeira carga.'}),el('div',{className:'integ-actions'},remover,salvar),msg);
-    const card=el('article',{className:'erp-acesso-card'},el('h3',{textContent:'Acesso à API do ERP'}),estado,form);
+    const empresa=el('select',{id:'erp-acesso-empresa'}),usuario=el('input',{id:'erp-acesso-usuario',autocomplete:'off',spellcheck:false}),senha=el('input',{id:'erp-acesso-senha',type:'password',autocomplete:'new-password',placeholder:'Senha da API'});
+    const estado=el('div',{className:'integ-status'}),msg=el('div',{className:'feedback',role:'status'}),salvar=el('button',{type:'submit',className:'primary',textContent:'Salvar acesso'}),remover=el('button',{type:'button',className:'secondary',textContent:'Remover acesso da Consolidadora'});
+    const rows=el('tbody',{id:'erp-acessos-rows'}),table=el('table',{className:'erp-access-table'}),head=el('tr');
+    ['Empresa / unidade','Finalidade','Usuário / chave da API','Senha','Situação','Ações'].forEach(t=>head.append(el('th',{scope:'col',textContent:t})));table.append(el('thead',{},head),rows);
+    const scroll=el('div',{className:'erp-access-scroll'},table);
+    const form=el('form',{className:'integ-form'},el('div',{className:'user-grid'},campo(empresa.id,'Empresa / unidade',empresa),campo(usuario.id,'Usuário / chave da API',usuario),campo(senha.id,'Senha da API',senha)),el('small',{className:'integ-help',textContent:'O nome vem do cadastro da unidade. Deixe a senha vazia para manter a atual. As senhas já cadastradas não são exibidas.'}),el('div',{className:'integ-actions'},remover,salvar),msg);
+    const card=el('article',{className:'erp-acesso-card',id:'erpAcessosUnificados'},el('h3',{textContent:'Acessos à API do ERP'}),el('p',{textContent:'Consolidadora: origem de todos os cadastros e cargas. Unidades: gravação das ordens conforme a unidade vinculada ao vistoriador.'}),estado,form,el('h4',{textContent:'Integrações configuradas'}),scroll);
+    const style=el('style',{textContent:'.erp-access-scroll{overflow-x:auto;margin-top:16px}.erp-access-table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}.erp-access-table th{background:#F6F4F5;color:#656565}.erp-access-table th,.erp-access-table td{padding:14px 12px;border-bottom:1px solid #DED8DC;vertical-align:middle}.erp-access-table td:first-child{font-weight:800}.erp-access-table button{width:auto;min-height:40px}.erp-access-table .erp-api-user{overflow-wrap:anywhere}.erp-acesso-card .integ-status{margin:16px 0}'});card.append(style);
     const titulo=page.querySelector('h1');if(titulo)titulo.after(card);else page.prepend(card);
-    const aviso=(texto,tipo)=>{msg.textContent=texto;msg.className='feedback'+(tipo?' '+tipo:'')};
-    const ocupar=on=>[salvar,remover].forEach(b=>b.disabled=on);
-    async function enviar(caminho,corpo){const r=await fetch(API+caminho,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo)});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.erro||'Erro de comunicação');return d}
-    form.addEventListener('submit',async e=>{e.preventDefault();ocupar(true);aviso('Salvando...');
-      try{await enviar('/api/admin/erp/acesso',{usuario:usuario.value,senha:senha.value});senha.value='';await carregarErp();aviso('Acesso salvo.','ok')}
-      catch(err){aviso(err.message,'error')}finally{ocupar(false)}});
-    remover.addEventListener('click',async()=>{if(!confirm('Remover o acesso ao ERP cadastrado no painel?'))return;ocupar(true);
-      try{await enviar('/api/admin/erp/acesso/remover',{});usuario.value='';await carregarErp();aviso('Acesso removido do painel.','ok')}
-      catch(err){aviso(err.message,'error')}finally{ocupar(false)}});
-    erp={estado,usuario};return erp;
+    erp={empresa,usuario,senha,estado,rows,msg,salvar,remover,acessos:[],unidades:[],global:null};
+    empresa.onchange=()=>selecionarErp();
+    form.onsubmit=async e=>{e.preventDefault();const unit=empresa.value;if(!unit)return;ocuparErp(true);msg.textContent=unit==='consolidadora'?'Salvando acesso da Consolidadora...':'Validando o acesso exclusivo à unidade...';try{
+      await fetchJSON(unit==='consolidadora'?'/api/admin/erp/acesso':'/api/admin/erp/saidas/acesso',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...(unit==='consolidadora'?{}:{unidade_id:unit}),usuario:usuario.value,senha:senha.value})});senha.value='';await carregarErp();document.dispatchEvent(new Event('erp-acessos-atualizados'));msg.textContent=unit==='consolidadora'?'Acesso da Consolidadora salvo.':'API validada e salva para a unidade.';
+    }catch(err){msg.textContent=err.message}finally{ocuparErp(false)}};
+    remover.onclick=async()=>{if(empresa.value!=='consolidadora'||!confirm('Remover o acesso da Consolidadora cadastrado no painel? As cargas dependem deste acesso.'))return;ocuparErp(true);try{await fetchJSON('/api/admin/erp/acesso/remover',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});senha.value='';await carregarErp();msg.textContent='Acesso da Consolidadora removido do painel.'}catch(err){msg.textContent=err.message}finally{ocuparErp(false)}};
+    return erp;
+  }
+  function ocuparErp(on){[erp.empresa,erp.usuario,erp.senha,erp.salvar,erp.remover,...erp.rows.querySelectorAll('button')].forEach(n=>n.disabled=on)}
+  function selecionarErp(){
+    const ui=erp,global=ui.empresa.value==='consolidadora',a=global?ui.global:ui.acessos.find(a=>String(a.unidade_id)===ui.empresa.value);
+    ui.usuario.value=a?.usuario||'';ui.senha.value='';ui.remover.hidden=!global;ui.salvar.textContent=global?'Salvar acesso da Consolidadora':'Validar e salvar API da unidade';
+    ui.estado.replaceChildren(el('span',{className:'tag '+((global?a?.configurado:!!a)?'on':'off'),textContent:(global?a?.configurado:!!a)?'Acesso configurado':'Sem acesso configurado'}),el('span',{textContent:global?'Consolidadora · todos os cadastros e cargas':'Unidade · gravação exclusiva das suas ordens'}));
   }
   async function carregarErp(){
-    const ui=montarErp();if(!ui)return;
+    const ui=montarErp();if(!ui||typeof adminToken==='undefined'||!adminToken)return;
     try{
-      const r=await fetch(API+'/api/admin/erp/acesso');const d=await r.json();if(!r.ok||!d.ok)throw Error(d.erro||'Erro de comunicação');
-      const a=d.acesso;ui.estado.replaceChildren();
-      const origem={painel:'cadastrado neste painel'+(a.operador?' por '+a.operador:''),ambiente:'vindo da configuração do servidor',windows:'credencial protegida do Windows'}[a.origem]||'';
-      ui.estado.append(el('span',{className:'tag '+(a.configurado?'on':'off'),textContent:a.configurado?'Acesso configurado':'Sem acesso'}),el('span',{className:'integ-detail',textContent:[a.usuario?'usuário '+a.usuario:'',origem].filter(Boolean).join(' · ')}));
-      if(!ui.usuario.value&&a.usuario)ui.usuario.value=a.usuario;
-    }catch(err){ui.estado.replaceChildren(el('span',{className:'tag off',textContent:'Não foi possível consultar'}),el('span',{className:'integ-detail',textContent:err.message}))}
+      const [g,d]=await Promise.all([fetchJSON('/api/admin/erp/acesso'),fetchJSON('/api/admin/erp/saidas')]);ui.global=g.acesso;ui.acessos=d.acessos||[];ui.unidades=d.unidades||[];
+      const selected=ui.empresa.value||'consolidadora';ui.empresa.replaceChildren(el('option',{value:'consolidadora',textContent:'Consolidadora'}),...ui.unidades.map(u=>el('option',{value:String(u.id),textContent:u.nome})));ui.empresa.value=selected;if(!ui.empresa.value)ui.empresa.value='consolidadora';selecionarErp();ui.rows.replaceChildren();
+      const configured=[];if(g.acesso.configurado)configured.push({id:'consolidadora',nome:'Consolidadora',finalidade:'Cadastros e cargas',...g.acesso});
+      for(const a of ui.acessos){const unit=ui.unidades.find(u=>String(u.id)===String(a.unidade_id));configured.push({...a,id:String(a.unidade_id),nome:unit?.nome||'Unidade '+a.unidade_id,finalidade:'Gravação de ordens'})}
+      for(const a of configured){const row=el('tr');for(const text of [a.nome,a.finalidade,a.usuario,'••••••••','Configurada'])row.append(el('td',{textContent:text}));row.children[2].className='erp-api-user';const edit=el('button',{type:'button',className:'secondary',textContent:'Editar',ariaLabel:'Editar acesso '+a.nome});edit.onclick=()=>{ui.empresa.value=a.id;selecionarErp();ui.usuario.focus()};row.append(el('td',{},edit));ui.rows.append(row)}
+      if(!configured.length)ui.rows.append(el('tr',{},el('td',{colSpan:6,textContent:'Nenhuma integração configurada. Selecione a Consolidadora ou uma unidade para cadastrar.'})));
+    }catch(err){ui.msg.textContent='Não foi possível consultar os acessos: '+err.message}
   }
 })();
