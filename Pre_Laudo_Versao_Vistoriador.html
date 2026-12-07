@@ -650,11 +650,11 @@ function limitOcrCanvas(src,maxSide){
   ctx.drawImage(src,0,0,canvas.width,canvas.height);
   return canvas;
 }
-function cropCanvas(src,x,y,w,h,scale=2){
+function cropCanvas(src,x,y,w,h,scale=2,enhance=true){
   let c=document.createElement('canvas'),ctx=c.getContext('2d');
   scale=Math.min(scale,1800/Math.max(w,h),Math.sqrt(2600000/(w*h)));
   c.width=Math.round(w*scale);c.height=Math.round(h*scale);
-  ctx.imageSmoothingEnabled=true;ctx.drawImage(src,x,y,w,h,0,0,c.width,c.height);return enhanceCanvas(c);
+  ctx.imageSmoothingEnabled=true;ctx.drawImage(src,x,y,w,h,0,0,c.width,c.height);return enhance?enhanceCanvas(c):c;
 }
 // One Portuguese worker for document reads. Serialize jobs so a CPF whitelist
 // cannot leak into another document, and discard results from replaced files.
@@ -739,16 +739,26 @@ function detectDigitalCnhFront(pageCanvas){
   // Digital CNH front is landscape ~1.50:1. If pale green includes back/MRZ, keep only top front.
   let h=Math.min(y1-y0, w/1.48);
   x0=Math.max(0,x0-w*.025);y0=Math.max(0,y0-h*.025);w=Math.min(pageCanvas.width-x0,w*1.05);h=Math.min(pageCanvas.height-y0,h*1.05);
-  return cropCanvas(pageCanvas,Math.round(x0),Math.round(y0),Math.round(w),Math.round(h),2.0);
+  return cropCanvas(pageCanvas,Math.round(x0),Math.round(y0),Math.round(w),Math.round(h),2.0,false);
 }
 function cnhFrontFromDigitalPdf(pageCanvas){
   // Fallback for the calibration PDF.
   return cropRel(pageCanvas,0.078,0.134,0.401,0.229,2.0);
 }
+function cnhPdfNameRoi(card){
+  const w=card.width,h=card.height,x0=Math.round(w*.22),x1=Math.round(w*.77),ctx=card.getContext('2d');
+  const pixels=ctx.getImageData(0,0,w,h).data;let border=0;
+  for(let y=Math.round(h*.26);y<Math.round(h*.34);y++){
+    let dark=0;for(let x=x0;x<x1;x++){const i=(y*w+x)*4;if(pixels[i]+pixels[i+1]+pixels[i+2]<360)dark++}
+    if(dark/(x1-x0)>.85)border=y;
+  }
+  if(!border)return cropCanvas(card,w*.185,h*.245,w*.60,h*.055,2,false);
+  return cropCanvas(card,w*.195,border-h*.045,w*.59,h*.038,2,false);
+}
 function cnhFixedRois(card){
   // Relative to the FRONT of the standardized CNH, not to the PDF page.
   return {
-    name: cropRel(card,0.177,0.268,0.625,0.080,4.2),
+    name: cnhPdfNameRoi(card),
     cpf:  cropRel(card,0.454,0.570,0.250,0.080,4.2)
   };
 }
@@ -964,8 +974,9 @@ async function readCnhDocument(file,current){
       let cap=document.createElement('div');cap.innerHTML='<small><b>Campo NOME enviado ao OCR:</b></small>';cap.style.marginTop='6px';dbg.appendChild(cap);
       let dbgimg=document.createElement('img');dbgimg.src=rois.name.toDataURL('image/jpeg',0.96);dbgimg.style.maxWidth='100%';dbgimg.style.maxHeight='90px';dbgimg.style.border='1px solid #CFCBCD';dbgimg.style.borderRadius='6px';dbg.appendChild(dbgimg);st.appendChild(dbg);
       if(e)e.textContent='Lendo campo NOME na CNH localizada...';
-      let nameText=await recognizeWith(worker,rois.name);
-      best.name=extractNameFromNameRoi(nameText);
+      await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:''});
+      try{best.name=extractNameFromNameRoi(await recognizeWith(worker,rois.name))}
+      finally{await worker.setParameters({tessedit_pageseg_mode:'3',tessedit_char_whitelist:''})}
 
       if(e)e.textContent='Lendo campo CPF com alta precisão...';
       await worker.setParameters({tessedit_char_whitelist:'0123456789.-'});

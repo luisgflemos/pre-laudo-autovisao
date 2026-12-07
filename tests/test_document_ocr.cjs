@@ -40,6 +40,18 @@ const image={type:'image/png'};
  assert(geometry.ctx.cnhCpfRoiFromName(enhanced,photoAnchor));
  assert.equal(draw[0],raw,'targeted CPF uses original pixels without applying contrast twice');
  assert.equal(geometry.ctx.cnhCpfRoiFromName(raw,{x0:100,y0:100,y1:112}),null,'no guessed CPF crop without the adjacent official label');
+ // Different digital-PDF margins shift the name box: locate its bottom border
+ // instead of clipping letters with one calibrated vertical position.
+ for(const border of [210,225]){
+   const pixels=new Uint8ClampedArray(1000*700*4).fill(255);
+   for(let x=220;x<770;x++){const i=(border*1000+x)*4;pixels[i]=pixels[i+1]=pixels[i+2]=0}
+   const card={width:1000,height:700,getContext:()=>({getImageData:()=>({data:pixels})})};let crop;
+   geometry.ctx.cropCanvas=(...args)=>{crop=args;return {}};
+   geometry.ctx.cnhPdfNameRoi(card);
+   assert.equal(crop[2],border-700*.045);
+   assert.equal(crop[4],700*.038);
+   assert.equal(crop[6],false,'PDF name retains original pixels');
+ }
  let f=fixture();f.responses.push('CONDUTOR DE TESTE',cpf);
  await f.ctx.runCnhOCR(pdf);
  assert.equal(f.els['#driver'].value,'CONDUTOR DE TESTE');assert.equal(f.els['#cpf'].value.replace(/\D/g,''),cpf);
