@@ -1795,4 +1795,4 @@ const originalSetAuthenticated=setAuthenticated;
 setAuthenticated=function(...args){originalSetAuthenticated(...args);loadSystemConfig().then(()=>{if(selected.length)renderPrices()}).catch(e=>{$('#msg').textContent=e.message;});};
 const originalNewOS=$('#new').onclick;
 $('#new').onclick=async function(){try{await loadSystemConfig();originalNewOS();}catch(e){showOperatorNotice(e.message)}};
-</script><script src="parametros_operador_v3.js"></script><script src="vistoriador_interface_v4.js"></script><script src="condutor_preenchimento_v1.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})}</script></body></html>
+</script><script src="parametros_operador_v3.js"></script><script src="vistoriador_interface_v4.js"></script><script src="coleta_maiusculas_v1.js"></script><script src="condutor_preenchimento_v1.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})}</script></body></html>
