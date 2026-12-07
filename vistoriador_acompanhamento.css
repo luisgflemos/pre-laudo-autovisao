@@ -1,8 +1,8 @@
 @import url('./status_os.css');
 #history{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0 24px}
-#home>.card:has(#pend){display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 18px;margin:12px 0 18px;box-shadow:none}
-#home>.card:has(#pend)>b{font-family:var(--av-font-title);font-size:21px;font-weight:900;text-transform:uppercase;color:var(--av-black);margin:0;line-height:1.25}
-#pend{font-size:23px;min-width:42px;min-height:42px;border-radius:10px;display:grid;place-items:center;background:#FFF6DE;color:#151415;padding:3px 8px}
+#home>.card:has(#pend){display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 18px;margin:12px 0 18px;box-shadow:none;background:#FFF6DE}
+#home>.card:has(#pend)>b{font-family:var(--av-font-title);font-size:17px;font-weight:900;text-transform:uppercase;color:var(--av-black);margin:0;line-height:1.25;white-space:nowrap}
+#pend{font-size:23px;min-width:42px;min-height:42px;border-radius:10px;display:grid;place-items:center;background:transparent;color:#151415;padding:3px 8px}
 #home>.card:has(#cashAdminQueue:empty){display:none}
 .operator-history-heading{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 0}
 .operator-history-heading h2{font-family:var(--av-font-title);font-size:23px;margin:0;color:var(--av-black)}
@@ -49,3 +49,5 @@
 @media(max-width:680px){#history{grid-template-columns:minmax(0,1fr);gap:14px}.operator-order-card{padding:16px}.operator-order-customer{font-size:21px}.operator-order-top{gap:8px}.operator-order-top .rev-badge{font-size:12px;line-height:1.35}.operator-summary-header{padding:16px 18px}.operator-summary-header h2{font-size:23px}.operator-summary-content{padding:0 18px 18px}.operator-summary-grid{grid-template-columns:1fr}.operator-summary-footer{padding:12px 18px}.operator-summary-total{padding:14px}.operator-summary-total strong{font-size:27px}.operator-summary-footer button{flex:1}.operator-summary .rev-badge{font-size:13px}.operator-order-total{font-size:26px}}
 @media(max-width:960px){#who{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;padding:14px 16px}#who h1{grid-column:1;font-size:19px;line-height:1.3}#who>div{font-size:14px;line-height:1.4}#who button{grid-column:2;grid-row:1/span 2;width:auto;min-width:70px;min-height:48px!important;padding:10px 12px;font-size:13px;margin:0!important}}
 @media(max-width:680px){.operator-brand>div{min-width:0;flex:1}.operator-brand .av-logo{width:190px;max-width:100%;height:auto}}
+
+@media(max-width:600px){#home>.card:has(#pend)>b{font-size:clamp(11px,3.3vw,17px)}}
