@@ -1031,6 +1031,17 @@ class Handler(SimpleHTTPRequestHandler):
         if path=="/api/sessao":
             user=get_session(self)
             return json_response(self,200 if user else 401,{"ok":bool(user),"usuario":user})
+        if path=="/api/minhas-os/relatorio.pdf":
+            user=get_session(self)
+            if not user: return json_response(self,401,{"ok":False,"erro":"Faça login para gerar seu relatório."})
+            try:
+                import relatorio_vistoriador
+                args=parse_qs(urlparse(self.path).query)
+                start=args.get('inicio',[''])[0];end=args.get('fim',[''])[0]
+                with db() as con: rows=relatorio_vistoriador.records(con,user,start,end,admin_catalog())
+                output=relatorio_vistoriador.pdf(rows,user,start,end)
+            except ValueError as error: return json_response(self,400,{"ok":False,"erro":str(error)})
+            self.send_response(200);self.send_header('Content-Type','application/pdf');self.send_header('Content-Disposition','attachment; filename="relatorio-vistorias-'+start+'_'+end+'.pdf"');self.send_header('Content-Length',str(len(output)));self.end_headers();self.wfile.write(output);return
         if path=="/api/minhas-os":
             user=get_session(self)
             if not user: return json_response(self,401,{"ok":False,"erro":"Faça login para consultar suas OS."})
@@ -1042,10 +1053,10 @@ class Handler(SimpleHTTPRequestHandler):
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Acesso administrativo obrigatório."})
             return json_response(self,200,{"ok":True,"usuarios":list_users()})
         if path=="/api/health":
-            return json_response(self,200,{"ok":True,"database":DB_PATH.name,"comprovantes":str(COMPROVANTES_DIR.name),"armazenamento_persistente":DATA_DIR!=ROOT and COMPROVANTES_DIR.resolve()==(DATA_DIR/"comprovantes").resolve() and os.access(COMPROVANTES_DIR,os.W_OK),"parametros_schema":3,"parametros_campos":sorted(policy.DEFAULTS),"servidor_build":"lote-erp-vencimentos-1"})
+            return json_response(self,200,{"ok":True,"database":DB_PATH.name,"comprovantes":str(COMPROVANTES_DIR.name),"armazenamento_persistente":DATA_DIR!=ROOT and COMPROVANTES_DIR.resolve()==(DATA_DIR/"comprovantes").resolve() and os.access(COMPROVANTES_DIR,os.W_OK),"parametros_schema":3,"parametros_campos":sorted(policy.DEFAULTS),"servidor_build":"relatorio-vistoriador-1"})
         if path=="/api/admin/os/historico":
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
-            from urllib.parse import parse_qs
+
             try: os_id=int(parse_qs(urlparse(self.path).query).get("id",[0])[0])
             except (ValueError,TypeError): return json_response(self,400,{"ok":False,"erro":"ID inválido"})
             with db() as con:

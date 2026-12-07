@@ -46,6 +46,14 @@ class HttpContinuity(unittest.TestCase):
                 self.assertEqual(len(own[1]['registros']),1)
                 self.assertEqual(own[1]['registros'][0]['servicos'][0]['nome'],'SERVIÇO TESTE')
                 self.assertEqual(call('/api/minhas-os',token=second)[1]['registros'],[])
+                report_path='/api/minhas-os/relatorio.pdf?inicio=2000-01-01&fim=2100-01-01'
+                self.assertEqual(call(report_path)[0],401)
+                self.assertEqual(call('/api/minhas-os/relatorio.pdf?inicio=2026-12-08&fim=2026-12-07',token=token)[0],400)
+                with urlopen(Request(base+report_path,headers={'Authorization':'Bearer '+token})) as response:
+                    self.assertEqual(response.status,200)
+                    self.assertIn('application/pdf',response.headers['Content-Type'])
+                    self.assertTrue(response.read().startswith(b'%PDF-'))
+
                 with server.db() as con:
                     self.assertEqual(con.execute('SELECT COUNT(*) FROM os').fetchone()[0],1)
                     self.assertEqual(con.execute('SELECT unidade_id FROM os').fetchone()[0],'5294')

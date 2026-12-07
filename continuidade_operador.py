@@ -39,7 +39,7 @@ def forget(con,token):
     con.execute('DELETE FROM sessoes_operador WHERE token_hash=?',(digest(token),))
 
 
-def history(con,user):
+def history(con,user,limit=200):
     init(con)
     result=[]
     for row in con.execute('SELECT * FROM os WHERE unidade_id=? ORDER BY id DESC',(str(user['unidade_id']),)):
@@ -50,7 +50,7 @@ def history(con,user):
         if owner:
             if str(owner)!=str(user['vistoriador_id']): continue
         elif item.get('vistoriador')!=user['vistoriador_nome']: continue
-        entry={k:item.get(k) for k in ('id','id_interno','erp_id','cliente_nome','placa','total_centavos','pagamento_os','status_pagamento','status_conferencia','enviada_em')}
+        entry={k:item.get(k) for k in ('id','id_interno','erp_id','cliente_id','cliente_nome','placa','total_centavos','pagamento_os','status_pagamento','status_conferencia','enviada_em')}
         entry['solicitacao_id']=payload.get('solicitacao_id')
         entry['servicos']=[{'nome':i.get('servico'),'valor_centavos':i.get('preco_cobrado_centavos')} for i in payload.get('itens') or []]
         entry['pagamentos']=[{'forma':p.get('condicao_pagamento'),'valor_centavos':p.get('valor_centavos')} for p in payload.get('pagamentos') or []]
@@ -59,5 +59,5 @@ def history(con,user):
         entry['marca']=item.get('marca')
         entry['modelo']=item.get('modelo')
         result.append(entry)
-        if len(result)>=200: break
+        if limit is not None and len(result)>=limit: break
     return result
