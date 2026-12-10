@@ -8,6 +8,7 @@ import empresas_erp
 import saida_erp
 import lote_erp
 import continuidade_operador
+import edicao_operador
 import socket
 import os, json, base64, mimetypes, re, sqlite3, uuid, hashlib, secrets, hmac
 from datetime import datetime, timezone, timedelta
@@ -684,7 +685,7 @@ def liberar_os_administrativamente(body):
         con.execute("UPDATE os SET status_conferencia=? WHERE id=?",("LIBERADA_ADMINISTRACAO",os_id))
         return {"status":"LIBERADA_ADMINISTRACAO","divergencias":divergencias}
 
-def edit_os(body):
+def edit_os(body,operator_user=None):
     operador=str(body.get("_operador_autenticado") or "").strip()
     if not operador: raise PermissionError("Sessão administrativa obrigatória.")
     justificativa=str(body.get("justificativa", "")).strip()
@@ -720,6 +721,14 @@ def edit_os(body):
         row=con.execute("SELECT * FROM os WHERE id=?",(os_id,)).fetchone()
         if not row: raise ValueError("OS não encontrada.")
         original=dict(row)
+        if operator_user:
+            original,stored=edicao_operador.authorize(con,operator_user,os_id,editable=False)
+            request_id=str(body.get('edicao_id') or '')
+            if not re.fullmatch(r'[A-Za-z0-9_-]{16,80}',request_id): raise ValueError('Identificador da edição inválido.')
+            if stored.get('_ultima_edicao_operador_id')==request_id and str(stored.get('_ultima_edicao_operador_usuario'))==str(operator_user['id']):
+                return {'alteracoes':0,'edicao_ja_recebida':True,'registro':{'id':os_id,'id_interno':original['id_interno'],'status_conferencia':original['status_conferencia']}}
+            original,_=edicao_operador.authorize(con,operator_user,os_id,body.get('versao'))
+            if not body.get('versao'): raise ValueError('Reabra a edição para carregar a versão da OS.')
         saida_erp.init(con)
         if con.execute('SELECT 1 FROM erp_saidas WHERE os_id=?',(os_id,)).fetchone():
             raise ValueError('Envio ao ERP já preparado: edição bloqueada para preservar os dados conferidos.')
@@ -737,13 +746,14 @@ def edit_os(body):
             for kind,entry in documentos.items()
         )
         reason_config=old_payload.get('parametros_snapshot') or {}
-        if 'justifications' not in reason_config and nonfinancial_changed and len(justificativa)<10:
+        if not operator_user and 'justifications' not in reason_config and nonfinancial_changed and len(justificativa)<10:
             raise ValueError("Justificativa geral obrigatória para alterações não financeiras (mínimo 10 caracteres).")
         if not justificativa and 'justifications' not in reason_config: justificativa="Revisão financeira sem alteração de dados não financeiros."
 
         client_id=campos.get("cliente_id") or original.get("cliente_id") or old_payload.get("cliente_id")
         client=next((c for c in cat["clients"] if c["id_interno"]==client_id),None)
         if not client: raise ValueError("Cliente não encontrado na base de preços do Pré-Laudo.")
+        if operator_user and (client.get('ativo_erp') is False or client.get('periodicidade_pendente')): raise ValueError('Cliente inativo ou com periodicidade inválida. Solicite a revisão administrativa.')
         if campos.get("cliente_nome")!=client["name"]:
             raise ValueError("Cliente deve ser selecionado no catálogo do Pré-Laudo.")
         mode=str(campos.get("pagamento_os") or original.get("pagamento_os") or "").upper()
@@ -761,6 +771,9 @@ def edit_os(body):
                     raise ValueError("Pagamento à vista exige comprovante, exceto dinheiro.")
 
         for it in itens:
+            if operator_user:
+                svc=next((s for s in cat['services'] if str(it.get('servico_erp_id')) in (str(s.get('id_interno')),str(s.get('erp_id')),str(s.get('code')))),None)
+                if svc is None or svc.get('selecionavel') is False: raise ValueError('Serviço indisponível no catálogo atual.')
             reference=validate_catalog_item(it,client,cat)
             it["preco_referencia_centavos"]=reference
             it["preco_editado"]=int(it["preco_cobrado_centavos"]!=reference)
@@ -810,13 +823,14 @@ def edit_os(body):
                 if ref in used_originals: raise ValueError("Comprovante original duplicado em pagamentos distintos.")
                 used_originals.add(ref)
             q={k:v for k,v in p.items() if k in ("condicao_pagamento","Id_CondPgtoERP","valor_centavos","cashCode","comprovante_nome","identificador_manual","declaracao_recebimento_dinheiro")}
-            if "declaracao_recebimento_dinheiro" not in q and old.get("declaracao_recebimento_dinheiro"):
+            if not operator_user and "declaracao_recebimento_dinheiro" not in q and old.get("declaracao_recebimento_dinheiro"):
                 q["declaracao_recebimento_dinheiro"]=old["declaracao_recebimento_dinheiro"]
+            if operator_user: q.pop("declaracao_recebimento_dinheiro",None)
             if not q.get("condicao_pagamento"): raise ValueError("Informe a condição de pagamento.")
             attachment=p.get("comprovante_imagem")
             if attachment:
                 reading=p.get("comprovante_leitura") or {}
-                if not reading.get("_admin_vision"):
+                if not operator_user and not reading.get("_admin_vision"):
                     raise ValueError("Novo comprovante exige leitura pelo Vision antes de salvar.")
                 q["comprovante_leitura"]={k:v for k,v in reading.items() if k!="_admin_vision"}
                 rel=save_data_url(attachment,original["id_interno"],i,q.get("comprovante_nome"))
@@ -828,9 +842,9 @@ def edit_os(body):
             # Dados do Vision são conservados somente se o comprovante não mudou.
             if q.get("comprovante_arquivo") and q.get("comprovante_arquivo")==old.get("comprovante_arquivo"):
                 q["comprovante_leitura"]=old.get("comprovante_leitura")
-            if p.get("justificativa_divergencia"):
+            if not operator_user and p.get("justificativa_divergencia"):
                 q["justificativa_divergencia"]=str(p["justificativa_divergencia"]).strip()
-            if not old_payload.get("parametros_snapshot"): review_payment(q,old)
+            if not operator_user and not old_payload.get("parametros_snapshot"): review_payment(q,old)
             new_pays.append(q)
         comprovado=0
         pendentes=0
@@ -848,12 +862,12 @@ def edit_os(body):
                 except (ValueError,TypeError):
                     pendentes+=1
         diferenca=0 if mode=="FATURADO" else comprovado-total
-        if not old_payload.get("parametros_snapshot") and mode!="FATURADO" and (diferenca or pendentes) and len(financeira)<10:
+        if not operator_user and not old_payload.get("parametros_snapshot") and mode!="FATURADO" and (diferenca or pendentes) and len(financeira)<10:
             raise ValueError("Conciliação por comprovantes divergente ou não validada: justificativa financeira obrigatória (mínimo 10 caracteres).")
         new_payload["itens"]=itens
         new_payload["pagamentos"]=new_pays
         new_payload["total_centavos"]=total
-        if 'justifications' in reason_config:
+        if not operator_user and 'justifications' in reason_config:
             item_keys=('servico','servico_erp_id','preco_cobrado_centavos')
             item_changes=[{k:i.get(k) for k in item_keys} for i in itens]!=[{k:i.get(k) for k in item_keys} for i in old_payload.get('itens') or []]
             other_changed=nonfinancial_changed or item_changes
@@ -878,7 +892,7 @@ def edit_os(body):
             if before!=after: changes.append({"campo":k,"antes":before,"depois":after})
         if total!=int(original.get("total_centavos") or 0):
             changes.append({"campo":"total_centavos","antes":original.get("total_centavos"),"depois":total})
-        if 'justifications' in reason_config:
+        if not operator_user and 'justifications' in reason_config:
             for key in ('justificativa_geral','justificativa_financeira'):
                 if new_payload.get(key)!=old_payload.get(key): changes.append({'campo':key,'antes':old_payload.get(key),'depois':new_payload.get(key)})
         if not changes: raise ValueError("Nenhuma alteração detectada.")
@@ -886,6 +900,21 @@ def edit_os(body):
         updates["tabela_preco_indice"]=str(client["price_index"])
         new_payload["tabela_preco_indice"]=str(client["price_index"])
         updates["total_centavos"]=total
+        if operator_user:
+            for key in ('documentos','justificativa_geral','justificativa_financeira','_other_changes'):
+                new_payload.pop(key,None)
+            new_payload['_ultima_edicao_operador_id']=request_id
+            new_payload['_ultima_edicao_operador_usuario']=operator_user['id']
+            new_payload['parametros_snapshot']=policy.load(con)
+            pagamentos_erp.bind_payload(new_payload,cat)
+            policy.evaluate(new_payload,new_payload['parametros_snapshot'],con,exclude_id=os_id,catalog=cat)
+            paid=mode=='A_VISTA' and sum(int(p.get('valor_centavos') or 0) for p in new_pays)==total and all(p.get('condicao_pagamento')!='DINHEIRO' and p.get('comprovante_arquivo') for p in new_pays)
+            updates['status_pagamento']='PAGO' if paid else 'NAO_PAGO'
+            new_payload['status_pagamento']=updates['status_pagamento']
+            updates['cliente_erp_id']=client['erp_id']
+            updates['periodicidade_cliente']=client.get('period')
+            new_payload['cliente_erp_id']=client['erp_id']
+            new_payload['periodicidade_cliente']=client.get('period')
         if new_payload.get("parametros_snapshot"):
             policy.evaluate(new_payload,new_payload["parametros_snapshot"],con,exclude_id=os_id)
         novo_status,_=classificar_os(new_payload,mode)
@@ -909,7 +938,7 @@ def edit_os(body):
         con.execute("INSERT INTO auditoria_os(os_id,operador,justificativa,justificativa_financeira,diferenca_centavos,alteracoes_json,anterior_json,novo_json) VALUES(?,?,?,?,?,?,?,?)",
             (os_id,operador,justificativa,financeira if (diferenca or pendentes) else None,diferenca,json.dumps(changes,ensure_ascii=False),json.dumps({"os":original,"payload":old_payload},ensure_ascii=False),json.dumps(new_payload,ensure_ascii=False)))
         con.commit()
-        return {"alteracoes":len(changes),"diferenca_centavos":diferenca,"comprovantes_sem_valor":pendentes}
+        return {"alteracoes":len(changes),"diferenca_centavos":diferenca,"comprovantes_sem_valor":pendentes,"registro":{"id":os_id,"id_interno":original["id_interno"],"status_conferencia":novo_status}}
       except Exception:
         con.rollback()
         for rel in saved:
@@ -1031,6 +1060,15 @@ class Handler(SimpleHTTPRequestHandler):
         if path=="/api/sessao":
             user=get_session(self)
             return json_response(self,200 if user else 401,{"ok":bool(user),"usuario":user})
+        if path=="/api/minhas-os/editar":
+            user=get_session(self)
+            if not user: return json_response(self,401,{"ok":False,"erro":"Faça login para editar suas OS."})
+            try:
+                os_id=int(parse_qs(urlparse(self.path).query).get('id',[''])[0])
+                with db() as con: result=edicao_operador.detail(con,user,os_id)
+                return json_response(self,200,{"ok":True,**result})
+            except PermissionError as e: return json_response(self,403,{"ok":False,"erro":str(e)})
+            except (ValueError,TypeError) as e: return json_response(self,400,{"ok":False,"erro":str(e)})
         if path=="/api/minhas-os/relatorio.pdf":
             user=get_session(self)
             if not user: return json_response(self,401,{"ok":False,"erro":"Faça login para gerar seu relatório."})
@@ -1053,7 +1091,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Acesso administrativo obrigatório."})
             return json_response(self,200,{"ok":True,"usuarios":list_users()})
         if path=="/api/health":
-            return json_response(self,200,{"ok":True,"database":DB_PATH.name,"comprovantes":str(COMPROVANTES_DIR.name),"armazenamento_persistente":DATA_DIR!=ROOT and COMPROVANTES_DIR.resolve()==(DATA_DIR/"comprovantes").resolve() and os.access(COMPROVANTES_DIR,os.W_OK),"parametros_schema":3,"parametros_campos":sorted(policy.DEFAULTS),"servidor_build":"relatorio-vistoriador-1"})
+            return json_response(self,200,{"ok":True,"database":DB_PATH.name,"comprovantes":str(COMPROVANTES_DIR.name),"armazenamento_persistente":DATA_DIR!=ROOT and COMPROVANTES_DIR.resolve()==(DATA_DIR/"comprovantes").resolve() and os.access(COMPROVANTES_DIR,os.W_OK),"parametros_schema":3,"parametros_campos":sorted(policy.DEFAULTS),"servidor_build":"edicao-operador-1"})
         if path=="/api/admin/os/historico":
             if not admin_user(self): return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})
 
@@ -1149,11 +1187,19 @@ class Handler(SimpleHTTPRequestHandler):
                 return json_response(self,200,{"ok":True,"config":config})
             except (ValueError,TypeError,KeyError) as e: return json_response(self,400,{"ok":False,"erro":str(e)})
         if path=="/api/os/validar":
-            if not get_session(self): return json_response(self,401,{"ok":False,"erro":"Faça login."})
+            user=get_session(self)
+            if not user: return json_response(self,401,{"ok":False,"erro":"Faça login."})
             try:
                 with db() as con:
-                    result=policy.evaluate(body,policy.load(con),con,catalog=admin_catalog(),enforce=False)
+                    edit_id=body.get('edicao_os_id')
+                    if edit_id:
+                        old,stored=edicao_operador.authorize(con,user,edit_id,editable=False)
+                        if stored.get('_ultima_edicao_operador_id')==body.get('edicao_id') and str(stored.get('_ultima_edicao_operador_usuario'))==str(user['id']):
+                            return json_response(self,200,{'ok':True,'errors':[],'reviews':[],'status':old['status_conferencia']})
+                        edicao_operador.authorize(con,user,edit_id,body.get('edicao_versao'))
+                    result=policy.evaluate(body,policy.load(con),con,exclude_id=edit_id,catalog=admin_catalog(),enforce=False)
                 return json_response(self,200,{"ok":True,**result})
+            except PermissionError as e: return json_response(self,403,{"ok":False,"erro":str(e)})
             except (ValueError,TypeError,KeyError) as e: return json_response(self,400,{"ok":False,"erro":str(e)})
         if path=="/api/admin/login":
             login=str(body.get("login") or "").strip()
@@ -1237,6 +1283,20 @@ class Handler(SimpleHTTPRequestHandler):
             try: return json_response(self,200,{"ok":True,**liberar_os_administrativamente(body)})
             except PermissionError as e: return json_response(self,403,{"ok":False,"erro":str(e)})
             except (ValueError,TypeError) as e: return json_response(self,400,{"ok":False,"erro":str(e)})
+        if path=="/api/minhas-os/editar":
+            user=get_session(self)
+            if not user: return json_response(self,401,{"ok":False,"erro":"Faça login para editar suas OS."})
+            try:
+                payload=body.get('payload') or {}
+                if not isinstance(payload,dict): raise ValueError('Dados da edição inválidos.')
+                if any(not str(payload.get(k) or '').strip() for k in ('cliente_id','cliente_nome','condutor','placa','marca','modelo')): raise ValueError('Preencha cliente, condutor, placa, marca e modelo.')
+                campos={k:payload.get(k) for k in EDITABLE_FIELDS}
+                request={'os_id':body.get('os_id'),'versao':body.get('versao'),'edicao_id':body.get('edicao_id'),'_operador_autenticado':'VISTORIADOR: '+user['login'],
+                  'justificativa':'Edição realizada pelo próprio vistoriador.','campos':campos,
+                  'itens':payload.get('itens'),'pagamentos':payload.get('pagamentos'),'documentos':payload.get('documentos') or {}}
+                return json_response(self,200,{"ok":True,**edit_os(request,operator_user=user)})
+            except PermissionError as e: return json_response(self,403,{"ok":False,"erro":str(e)})
+            except (ValueError,TypeError,KeyError) as e: return json_response(self,400,{"ok":False,"erro":str(e)})
         if path=="/api/admin/os/editar":
             user=admin_user(self)
             if not user: return json_response(self,401,{"ok":False,"erro":"Login administrativo obrigatório."})

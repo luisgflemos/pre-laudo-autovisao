@@ -15,14 +15,14 @@ function localParameterErrors(payload){
   const pr=cfg.payments[p.condicao_pagamento]||{},proofRequired=p.condicao_pagamento!=='DINHEIRO'&&(pr.proof??true);
   const idRequired=p.condicao_pagamento!=='DINHEIRO'&&(pr.identifier??true);
   const reading=p.comprovante_leitura;
-  if(proofRequired&&!p.comprovante_imagem)errors.push('Anexe o comprovante obrigatório de '+p.condicao_pagamento+'.');
+  if(proofRequired&&!p.comprovante_imagem&&!p.comprovante_arquivo)errors.push('Anexe o comprovante obrigatório de '+p.condicao_pagamento+'.');
   const id=String(reading?.id_transacao||p.identificador_manual||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(idRequired&&!id)errors.push('Identificador obrigatório em '+p.condicao_pagamento+'.');
   const pair=p.condicao_pagamento+':'+id;
   if(id&&cfg.block_duplicates&&seen.has(pair))errors.push('Transação duplicada entre pagamentos da OS.');
   seen.add(pair);
-  if(p.condicao_pagamento==='DINHEIRO'||(!proofRequired&&!p.comprovante_imagem))continue;
-  const part=paymentParts.find(x=>x.key===p.condicao_pagamento&&x.proofDataUrl===p.comprovante_imagem);
+  if(p.condicao_pagamento==='DINHEIRO'||(!proofRequired&&!p.comprovante_imagem&&!p.comprovante_arquivo))continue;
+  const part=paymentParts.find(x=>x.key===p.condicao_pagamento&&(x.proofDataUrl===p.comprovante_imagem||!!p.comprovante_arquivo&&x.proofFile===p.comprovante_arquivo));
   const checks=part?proofValidationFor(part):{formOk:false,valueOk:false,timeOk:false};
   for(const [key,ok,message] of [['method',checks.formOk,'Forma de pagamento divergente.'],['value',checks.valueOk,'Valor do comprovante divergente.'],['time',checks.timeOk,'Comprovante fora da validade.']])
    if(!ok&&cfg.actions[key]==='BLOCK')errors.push(message);

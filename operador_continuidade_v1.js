@@ -24,7 +24,7 @@
   if(!owner||!active||restoring)return null;
   const fields={};for(const id of fieldIds){const input=document.getElementById(id);if(input)fields[id]=input.value}
   const prices={};document.querySelectorAll('#pricerows .price').forEach(e=>prices[e.dataset.code]=e.value);
-  return {version:1,owner,updated:Date.now(),requestId,step,clientId:client?.id_interno,selected:selected.map(s=>s.erp_id||s.id_interno||s.code),kind,loc,brand,model,paymentMode,
+  return {version:1,owner,updated:Date.now(),requestId,editContext:window.operatorEditContext||null,step,clientId:client?.id_interno,selected:selected.map(s=>s.erp_id||s.id_interno||s.code),kind,loc,brand,model,paymentMode,
    osOpenedAt:osOpenedAt?.toISOString(),fields,prices,nextPaymentPartId,
    paymentParts:paymentParts.map(p=>({...p,proofReading:false})),active:true};
  }
@@ -61,11 +61,11 @@
   if(!record||record.state.owner!==owner)return;
   const s=record.state;restoring=true;
   try{
-   active=true;requestId=s.requestId;step=Math.max(1,Math.min(4,s.step||1));kind=s.kind||'Individual';loc=s.loc||'Base';brand=s.brand||'';model=s.model||'';paymentMode=s.paymentMode||'FATURADO';
+   window.operatorEditContext=s.editContext||null;active=true;requestId=s.requestId;step=Math.max(1,Math.min(4,s.step||1));kind=s.kind||'Individual';loc=s.loc||'Base';brand=s.brand||'';model=s.model||'';paymentMode=s.paymentMode||'FATURADO';
    client=D.clients.find(c=>c.id_interno===s.clientId)||null;
    selected=(s.selected||[]).map(id=>D.services.find(v=>String(v.erp_id||v.id_interno||v.code)===String(id))).filter(Boolean);
-   paymentParts=(s.paymentParts||[]).map(p=>({...p,proofReading:false,proofAttached:!!p.proofDataUrl&&p.proofAttached}));nextPaymentPartId=Math.max(s.nextPaymentPartId||1,...paymentParts.map(p=>p.id+1));
-   osOpenedAt=s.osOpenedAt?new Date(s.osOpenedAt):new Date();
+   paymentParts=(s.paymentParts||[]).map(p=>({...p,proofReading:false,proofAttached:!!(p.proofDataUrl||p.proofFile)&&p.proofAttached}));nextPaymentPartId=Math.max(s.nextPaymentPartId||1,...paymentParts.map(p=>p.id+1));
+   osOpenedAt=s.osOpenedAt?new Date(s.osOpenedAt):new Date();ensureOSOpenedAt();
    for(const [id,value] of Object.entries(s.fields||{})){const input=document.getElementById(id);if(input)input.value=value}
    if(window.driverAutofillGuard?.rememberCollected)window.driverAutofillGuard.rememberCollected();else window.driverAutofillGuard?.rememberIdentity();
    // Não reaproveita a identidade de outro perfil nem os dados de acesso.
@@ -74,7 +74,7 @@
    render();
    document.querySelectorAll('#pricerows .price').forEach(e=>{if(s.prices?.[e.dataset.code]!==undefined&&e.dataset.editable==='1')e.value=s.prices[e.dataset.code]});
    total();installFiles(record.files);show('flow');refreshOperatorRequirements();
-   notice.textContent='Preenchimento recuperado. Confira os dados e continue de onde parou.';
+   notice.textContent=s.editContext?'':'Preenchimento recuperado. Confira os dados e continue de onde parou.';
   }finally{restoring=false}
  }
  function statusInfo(o){return ({SINCRONIZADA_ERP:['Sincronizada no ERP','v9328-synced'],LIBERADA_ADMINISTRACAO:['Liberada pela administração','v9328-purple'],LIBERADA_AUTOMATICAMENTE:['Liberada automaticamente','approved'],REVISAO_ADMINISTRATIVA:['Pendente','pending'],PENDENTE:['Pendente','pending'],FALHA_SINCRONIZACAO:['Falha na sincronização','v9328-failure']})[o.status_conferencia]||['Pendente','pending']}
@@ -112,7 +112,7 @@
     const customer=el('h3',customerName(o));customer.className='operator-order-customer';card.append(customer);
     const car=el('div');car.className='operator-order-vehicle';const plate=el('strong',o.placa||'—');plate.className='operator-order-plate';const model=el('span',vehicle(o));model.className='operator-order-model';car.append(plate,model);card.append(car);
     const services=el('div');services.className='operator-order-services';const serviceLabel=el('span','Serviço'+((o.servicos?.length||0)>1?'s':''));serviceLabel.className='operator-order-label';services.append(serviceLabel);for(const s of o.servicos||[])services.append(el('p',s.nome||'Serviço'));card.append(services);
-    const bottom=el('div');bottom.className='operator-order-bottom';const amount=el('div'),label=el('span','Total da vistoria'),value=el('strong',money(o.total_centavos));label.className='operator-order-label';value.className='operator-order-total';amount.append(label,value);const button=el('button','Ver resumo');button.type='button';button.className='operator-order-open';button.onclick=()=>summary(o);bottom.append(amount,button);card.append(bottom);home.append(card);
+    const bottom=el('div');bottom.className='operator-order-bottom';const amount=el('div'),label=el('span','Total da vistoria'),value=el('strong',money(o.total_centavos));label.className='operator-order-label';value.className='operator-order-total';amount.append(label,value);const button=el('button','Ver resumo');button.type='button';button.className='operator-order-open';button.onclick=()=>summary(o);bottom.append(amount,button);if(o.pode_editar){const edit=el('button','Editar OS');edit.type='button';edit.className='operator-order-edit';edit.dataset.editOs=o.id;edit.setAttribute('aria-label','Editar OS '+o.id_interno);bottom.append(edit)}card.append(bottom);home.append(card);
    }
    if(requestId&&allRecords.some(o=>o.solicitacao_id===requestId)){active=false;await removeDraft();show('home');historyStatus.textContent='O envio anterior foi recebido. Não é necessário reenviá-lo; consulte o acompanhamento ou o Relatório Diário.'}
    return allRecords;
@@ -123,18 +123,18 @@
  setAuthenticated=function(current,token){
   const nextOwner=[current.login,current.unidade_id,current.vistoriador_id].join('|');
   const previousOwner=owner||(user?[user.login,user.unidade_id,user.vistoriador_id].join('|'):null);
-  if(previousOwner&&previousOwner!==nextOwner){active=false;files={};requestId=null;home.replaceChildren();client=null;selected=[];paymentParts=[];for(const id of fieldIds){const input=document.getElementById(id);if(input)input.value=''}window.driverAutofillGuard?.reset();document.querySelectorAll('input[type=file]').forEach(input=>{input.value=''})}
+  if(previousOwner&&previousOwner!==nextOwner){window.operatorEditContext=null;active=false;files={};requestId=null;home.replaceChildren();client=null;selected=[];paymentParts=[];for(const id of fieldIds){const input=document.getElementById(id);if(input)input.value=''}window.driverAutofillGuard?.reset();document.querySelectorAll('input[type=file]').forEach(input=>{input.value=''})}
   owner=nextOwner;user=current;refresh.hidden=false;
   document.getElementById('loginUser').value=current.login||'';
   storage.put(AUTH,{token,user:current,until:Date.now()+12*60*60*1000});
   const result=authenticate.apply(this,arguments);
-  Promise.resolve(result).then(async()=>{const record=await saved();if(record&&!active)requestId=record.state.requestId;const records=await refreshHistory();if(record&&!active&&!records?.some(o=>o.solicitacao_id===record.state.requestId))await restoreDraft(record)}).catch(()=>{historyStatus.textContent='Não foi possível carregar os cadastros. O rascunho está preservado; tente novamente com conexão.'});
+  Promise.resolve(result).then(async()=>{const record=await saved();if(record&&!active)requestId=record.state.requestId;const records=await refreshHistory();if(record&&!active){if(record.state.editContext){const context=record.state.editContext,received=records?.some(o=>String(o.id)===String(context.osId)&&o.ultima_edicao_operador_id===context.requestId);if(received){await removeDraft();window.operatorEditContext=null;notice.textContent='A edição anterior foi salva. Não é necessário reenviá-la.'}else await restoreDraft(record)}else if(!records?.some(o=>o.solicitacao_id===record.state.requestId))await restoreDraft(record)}}).catch(()=>{historyStatus.textContent='Não foi possível carregar os cadastros. O rascunho está preservado; tente novamente com conexão.'});
   return result;
  };
  const newOrder=document.getElementById('new').onclick;
  document.getElementById('new').onclick=async function(){
   const existing=await saved();if(existing&&!confirm('Há uma OS em preenchimento. Deseja descartar o rascunho e começar outra?'))return restoreDraft(existing);
-  active=false;await removeDraft();files={};requestId=crypto.randomUUID?.()||'os_'+Date.now()+'_'+Math.random().toString(36).slice(2);document.getElementById('clientos').value='';await newOrder.apply(this,arguments);
+  active=false;window.operatorEditContext=null;await removeDraft();files={};requestId=crypto.randomUUID?.()||'os_'+Date.now()+'_'+Math.random().toString(36).slice(2);document.getElementById('clientos').value='';await newOrder.apply(this,arguments);
   active=!document.getElementById('flow').classList.contains('hidden');if(active)await checkpoint();
  };
  const build=buildOSPayload;
@@ -142,7 +142,7 @@
  window.fetch=async function(resource,options){
   const sendingOwner=owner,sendingId=requestId;
   const response=await nativeFetch(resource,options);const path=new URL(typeof resource==='string'?resource:resource.url,location.href).pathname;
-  if(path==='/api/os'&&options?.method==='POST'&&response.ok){const data=await response.clone().json();if(data.ok&&owner===sendingOwner&&requestId===sendingId){active=false;await removeDraft(sendingOwner);files={};requestId=null;setTimeout(refreshHistory,0)}}
+  if(['/api/os','/api/minhas-os/editar'].includes(path)&&options?.method==='POST'&&response.ok){const data=await response.clone().json();if(data.ok&&owner===sendingOwner&&requestId===sendingId){active=false;await removeDraft(sendingOwner);files={};requestId=null;window.operatorEditContext=null;setTimeout(refreshHistory,0)}}
   if(response.status===401&&path.startsWith('/api/')&&!['/api/login','/api/logout'].includes(path)){
    await checkpoint();active=false;storage.remove(AUTH);show('config');document.getElementById('loginMessage').textContent='Acesso expirado. Seu preenchimento foi preservado; entre novamente para continuar.';
   }
@@ -155,7 +155,10 @@
  window.addEventListener('pagehide',checkpoint);window.addEventListener('online',refreshHistory);
  const renderBase=render;render=function(...args){const result=renderBase.apply(this,args);schedule();return result};
  const readProof=readPaymentProof;readPaymentProof=async function(...args){await checkpoint();try{return await readProof.apply(this,args)}finally{await checkpoint()}};
- window.operatorContinuity={checkpoint,refreshHistory,summary};
+ window.operatorContinuity={checkpoint,refreshHistory,summary,
+  async beginEdit(state,context){const record=await saved();if(record&&!confirm('Há um preenchimento em andamento. Deseja descartá-lo e editar esta OS?')){await restoreDraft(record);return false}active=false;await removeDraft();files={};document.querySelectorAll('input[type=file]').forEach(i=>i.value='');await restoreDraft({state:{...state,owner,requestId:context.requestId,editContext:context},files:{}});await checkpoint();return true},
+  async cancelEdit(){active=false;window.operatorEditContext=null;await removeDraft();files={};requestId=null;show('home');await refreshHistory()}
+ };
  const access=storage.get(AUTH);
  if(access?.token&&access.until>Date.now()){
   document.getElementById('loginMessage').textContent='Recuperando acesso...';

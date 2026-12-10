@@ -42,6 +42,8 @@ def forget(con,token):
 def history(con,user,limit=200):
     init(con)
     result=[]
+    has_exports=con.execute("SELECT 1 FROM sqlite_master WHERE name='erp_saidas' AND type='table'").fetchone()
+    exports={r[0] for r in con.execute('SELECT os_id FROM erp_saidas')} if has_exports else set()
     for row in con.execute('SELECT * FROM os WHERE unidade_id=? ORDER BY id DESC',(str(user['unidade_id']),)):
         item=dict(row)
         try: payload=json.loads(item.get('payload_json') or '{}')
@@ -52,6 +54,8 @@ def history(con,user,limit=200):
         elif item.get('vistoriador')!=user['vistoriador_nome']: continue
         entry={k:item.get(k) for k in ('id','id_interno','erp_id','cliente_id','cliente_nome','placa','total_centavos','pagamento_os','status_pagamento','status_conferencia','enviada_em')}
         entry['solicitacao_id']=payload.get('solicitacao_id')
+        entry['pode_editar']=item['id'] not in exports and not item.get('erp_id') and item.get('status_conferencia')!='SINCRONIZADA_ERP'
+        entry['ultima_edicao_operador_id']=payload.get('_ultima_edicao_operador_id')
         entry['servicos']=[{'nome':i.get('servico'),'valor_centavos':i.get('preco_cobrado_centavos')} for i in payload.get('itens') or []]
         entry['pagamentos']=[{'forma':p.get('condicao_pagamento'),'valor_centavos':p.get('valor_centavos')} for p in payload.get('pagamentos') or []]
         entry['unidade_nome']=item.get('unidade_nome')

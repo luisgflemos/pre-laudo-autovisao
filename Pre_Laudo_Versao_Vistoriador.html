@@ -51,7 +51,73 @@ window.pdfjsLib=pdfjsLib;
   opacity:.65;padding:0
 }
 .search-clear-x:hover{opacity:1}
-</…1766 tokens truncated…or-field"><label for="phone" data-operator-field="phone">Celular</label><input id="phone" autocomplete="off" inputmode="tel" maxlength="15" placeholder="(19) 99999-9999"></div></div></div>
+</style>
+
+
+<style id="split-payment-layout-v313">
+#paymentParts{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.pay-part{
+  display:grid;
+  grid-template-columns:minmax(190px,1.35fr) minmax(130px,.65fr) 42px;
+  gap:12px;align-items:end;
+  padding:12px;border:1px solid #DED8DC;border-radius:12px;background:#FFFFFF
+}
+.pay-part label{display:block;margin:0 0 5px;font-size:13px;font-weight:700}
+.pay-part select,.pay-part input[type="text"]{
+  width:100%;height:46px;box-sizing:border-box;margin:0
+}
+.pay-remove{
+  width:36px;height:36px;min-width:36px;padding:0;margin:0 0 5px;
+  border:1px solid #DED8DC;border-radius:9px;background:#FFFFFF;
+  font-size:18px;font-weight:700;line-height:1;cursor:pointer
+}
+.pay-proof{
+  grid-column:1 / -1;
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding-top:2px
+}
+.pay-proof-btn{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:40px;padding:8px 14px;border:1px solid #CFCBCD;
+  border-radius:9px;background:#FFFFFF;font-weight:700;cursor:pointer
+}
+.pay-proof-status{font-size:13px}
+.pay-proof-status.ok{color:#18743B;font-weight:700}
+.pay-proof-status.pending{color:#151415;font-weight:700}
+.pay-cash-note{font-size:13px;color:#151415;font-weight:700}
+@media(max-width:650px){
+  .pay-part{grid-template-columns:minmax(0,1fr) 120px 38px;gap:8px;padding:10px}
+}
+</style>
+
+<style id="hide-global-proof-v313">
+#payarea > label[for="proof"], #payarea > #proof, #payarea > #proofname {display:none!important}
+</style>
+
+<style id="proof-validation-v343">
+.proof-validation{margin-top:10px;padding-top:10px;border-top:1px solid #DED8DC;display:grid;gap:6px}
+.proof-validation-title{font-weight:800;margin-bottom:2px}
+.proof-check{display:flex;align-items:center;gap:8px;font-size:14px}
+.proof-dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:0 0 12px}
+.proof-dot.green{background:#18743B}.proof-dot.yellow{background:#151415}
+.proof-admin-review{margin-top:8px;padding:8px 10px;border-radius:8px;background:#FFF6DE;border:1px solid #151415;color:#151415;font-weight:800}
+</style>
+<link rel="stylesheet" href="vistoriador_padrao.css"><link rel="stylesheet" href="vistoriador_mobile.css"><link rel="stylesheet" href="vistoriador_acompanhamento.css"><script src="precos_compartilhados.js"></script><script src="cliente_exibicao_v1.js"></script></head><body><div class="wrap"><div class="operator-brand"><div><img class="av-logo" src="assets/brand/logo-auto-visao-branco.png" alt="Auto Visão — Vistorias Automotivas" width="235" height="64"><br><span>Pré-Laudo · Operação</span></div><span class="app-badge">Aplicação do vistoriador</span></div>
+<div id="osMetaHeader" class="os-meta-header">
+<span class="os-meta-label">Data/Hora de abertura da OS</span>
+<span id="osOpenedAtDisplay" class="os-meta-value">—</span>
+</div>
+<section id="config"><h1>Pré-Laudo Auto Visão</h1><div class="muted">Acesso do vistoriador</div><div class="card"><label for="loginUser">Usuário</label><input id="loginUser" autocomplete="username" autocapitalize="none" placeholder="Seu login"><label for="loginPass">Senha</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Sua senha"><button class="primary" id="loginButton" type="button">ENTRAR</button><div id="loginMessage" class="muted" role="status" style="margin-top:10px"></div></div><div style="display:none"><select id="unit"></select><select id="insp"></select><button id="activate" type="button"></button><small id="counts"></small></div></section>
+<section id="home" class="hidden"><div id="who"></div><button class="primary" id="new">+ NOVA OS</button><div class="card"><b>Aguardando conferência</b><div id="pend">0</div></div><div id="history"></div><div class="card" style="margin-top:18px"><b>Administração — Dinheiro pendente</b><div class="muted">Validação exclusiva da Administração.</div><div id="cashAdminQueue" style="margin-top:10px"></div></div></section>
+<section id="flow" class="hidden"><ol class="step-progress" aria-label="Etapas da ordem de serviço"><li data-progress-step="1"><span class="step-number">1</span>Cliente</li><li data-progress-step="2"><span class="step-number">2</span>Veículo</li><li data-progress-step="3"><span class="step-number">3</span>Serviços</li><li data-progress-step="4"><span class="step-number">4</span>Pagamento</li></ol><h1 id="title"></h1><p class="operator-step-help">Os campos com asterisco são obrigatórios para esta OS.</p>
+<div id="clientbanner" class="card hidden" style="position:sticky;top:6px;z-index:10;box-shadow:0 2px 8px rgba(0,0,0,.08)">
+  <div id="bannername" style="font-weight:800;font-size:16px"></div>
+  <div id="bannerstatus" style="display:inline-block;margin-top:6px;padding:5px 9px;border-radius:999px;font-size:12px;font-weight:800"></div>
+</div>
+<div id="s1"><label for="q" data-operator-field="q">Cliente</label><input id="q" autocomplete="off" placeholder="Busque por nome fantasia ou razão social..."><div id="results" class="card hidden"></div><div id="chosen" class="card hidden"></div><div class="card document-card" id="cnhDocumentCard"><h2 id="cnhDocumentTitle">CNH</h2><p>Carteira Nacional de Habilitação do condutor.</p><div class="row">
+<label style="margin:0"><span style="display:block;text-align:center;border:1px solid #CFCBCD;border-radius:10px;padding:13px;font-weight:700;cursor:pointer">Tirar foto</span><input id="cnhcam" type="file" accept="image/*" capture="environment" class="hidden"></label>
+<label style="margin:0"><span style="display:block;text-align:center;border:1px solid #CFCBCD;border-radius:10px;padding:13px;font-weight:700;cursor:pointer">Anexar</span><input id="cnhfile" type="file" accept="image/*,application/pdf" class="hidden"></label>
+</div><div id="cnhpreview" class="hidden" style="margin-top:10px"><img style="max-width:100%;max-height:180px;border-radius:10px"><div id="cnhfilename" class="muted"></div><div style="font-weight:700;color:#18743B;margin-top:4px">✓ ARQUIVO RECEBIDO</div></div><div id="cnhstatus" class="hidden card"></div></div><div class="operator-form-grid"><div class="operator-field operator-field-wide"><label for="driver" data-operator-field="driver">Nome do condutor</label><input id="driver" autocomplete="off"></div><div class="operator-field"><label for="cpf" data-operator-field="cpf">CPF</label><input id="cpf" inputmode="numeric" autocomplete="off"></div><div class="operator-field"><label for="email" data-operator-field="email">E-mail</label><input id="email" type="email" autocomplete="off"></div><div class="operator-field"><label for="phone" data-operator-field="phone">Celular</label><input id="phone" autocomplete="off" inputmode="tel" maxlength="15" placeholder="(19) 99999-9999"></div></div></div>
 <div id="s2" class="hidden"><div class="card document-card" id="crlvDocumentCard"><h2 id="crlvDocumentTitle">CRLV</h2><p>Certificado de Registro e Licenciamento do Veículo.</p>
 
 <div id="platepreview" class="hidden" style="margin-top:10px"><img style="max-width:100%;max-height:180px;border-radius:10px"><div class="muted">Foto recebida. Confirme/corrija a placa abaixo.</div></div><div id="crlvOcrCard" style="margin:10px 0 14px">
@@ -436,7 +502,7 @@ $('#next').onclick=async()=>{
     if(!check.ok||!result.ok)throw Error(result.erro||'Falha na validação');
     if(result.errors.length)throw Error(result.errors.join(' '));
     var saved=await enviarOSBanco(payload);
-    nextOsId++;
+    if(!payload.edicao_os_id)nextOsId++;
     payload.id_interno=saved.id_interno;
 
     var localRecord={
@@ -462,7 +528,8 @@ $('#next').onclick=async()=>{
     hist.unshift(localRecord);
     $('#pend').textContent=hist.filter(x=>x.pending).length;
     $('#history').innerHTML=hist.map(x=>`<div class="card"><b>${x.p}</b><br><small>${x.c} · ${x.pending?'Revisão administrativa':'Enviada / validada'}</small></div>`).join('');
-    showOperatorNotice(saved.status_conferencia==='REVISAO_ADMINISTRATIVA'
+    if(payload.edicao_os_id)showOperatorNotice(saved.status_conferencia==='PENDENTE'?'OS alterada e salva. Aguardando conferência administrativa.':'OS alterada e salva. Validações concluídas.');
+    else showOperatorNotice(saved.status_conferencia==='REVISAO_ADMINISTRATIVA'
       ?'⚠ OS enviada e gravada no banco para REVISÃO ADMINISTRATIVA.'
       :'✓ OS enviada e gravada no banco com sucesso.');
     show('home');
@@ -1851,4 +1918,4 @@ const originalSetAuthenticated=setAuthenticated;
 setAuthenticated=function(...args){originalSetAuthenticated(...args);return loadSystemConfig().then(()=>{if(selected.length)renderPrices()}).catch(e=>{$('#msg').textContent=e.message;throw e;});};
 const originalNewOS=$('#new').onclick;
 $('#new').onclick=async function(){try{await loadSystemConfig();originalNewOS();}catch(e){showOperatorNotice(e.message)}};
-</script><script src="parametros_operador_v3.js"></script><script src="vistoriador_interface_v4.js"></script><script src="coleta_maiusculas_v1.js"></script><script src="condutor_preenchimento_v1.js"></script><script src="operador_continuidade_v1.js"></script><script src="documentos_imagens_v1.js"></script><script src="relatorio_vistoriador_v1.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})}</script></body></html>
+</script><script src="parametros_operador_v3.js"></script><script src="vistoriador_interface_v4.js"></script><script src="coleta_maiusculas_v1.js"></script><script src="condutor_preenchimento_v1.js"></script><script src="operador_continuidade_v1.js"></script><script src="documentos_imagens_v1.js"></script><script src="relatorio_vistoriador_v1.js"></script><script src="operador_edicao_v1.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})}</script></body></html>
