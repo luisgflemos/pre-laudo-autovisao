@@ -80,10 +80,11 @@
  function statusInfo(o){return ({SINCRONIZADA_ERP:['Sincronizada no ERP','v9328-synced'],LIBERADA_ADMINISTRACAO:['Liberada pela administração','v9328-purple'],LIBERADA_AUTOMATICAMENTE:['Liberada automaticamente','approved'],REVISAO_ADMINISTRATIVA:['Pendente','pending'],PENDENTE:['Pendente','pending'],FALHA_SINCRONIZACAO:['Falha na sincronização','v9328-failure']})[o.status_conferencia]||['Pendente','pending']}
  function statusBadge(o){const [label,cls]=statusInfo(o),badge=el('span',label);badge.className='rev-badge '+cls;return badge}
  function paymentLabel(key){return (typeof D!=='undefined'?D.paymentConditions.find(p=>p.key===key)?.label:null)||String(key||'').replaceAll('_',' ')}
+ function customerName(o){return nomeClienteOS(o,typeof D!=='undefined'?D.clients:[])}
  function vehicle(o){return [o.marca,o.modelo].filter(Boolean).join(' / ')||'Veículo não informado'}
  function summary(o){
   let dialog=document.getElementById('operatorOsSummary');if(dialog)dialog.remove();dialog=el('dialog');dialog.id='operatorOsSummary';dialog.className='operator-summary';dialog.setAttribute('aria-labelledby','operatorSummaryTitle');
-  const header=el('header');header.className='operator-summary-header';const identity=el('div'),kicker=el('span','Resumo da vistoria'),title=el('h2',o.cliente_nome);kicker.className='operator-order-label';title.id='operatorSummaryTitle';identity.append(kicker,title,statusBadge(o));
+  const header=el('header');header.className='operator-summary-header';const identity=el('div'),kicker=el('span','Resumo da vistoria'),title=el('h2',customerName(o));kicker.className='operator-order-label';title.id='operatorSummaryTitle';identity.append(kicker,title,statusBadge(o));
   const exit=el('button','×');exit.type='button';exit.className='operator-summary-close';exit.setAttribute('aria-label','Fechar resumo');exit.onclick=()=>dialog.close();header.append(identity,exit);dialog.append(header);
   const content=el('div');content.className='operator-summary-content';const car=el('section');car.className='operator-summary-vehicle';const plate=el('strong',o.placa||'—');plate.className='operator-order-plate';const plateLabel=el('span','Placa do veículo');plateLabel.className='operator-order-label';car.append(plateLabel,plate,el('p',vehicle(o)));content.append(car);
   const grid=el('dl');grid.className='operator-summary-grid';for(const [label,value] of [['Unidade',o.unidade_nome],['Vistoriador',o.vistoriador],['Enviada em',o.enviada_em?new Date(o.enviada_em).toLocaleString('pt-BR'):'—']]){const row=el('div');row.append(el('dt',label),el('dd',value||'—'));grid.append(row)}
@@ -101,20 +102,20 @@
    if(response.status===404){historyStatus.textContent='Atualização do acompanhamento em preparação. Seus envios permanecem no servidor.';return}
    if(response.status===401){historyStatus.textContent='Entre novamente para atualizar. Seu rascunho está preservado.';return}
    const data=await response.json();if(!response.ok||!data.ok)throw Error();if(owner!==expected)return;
-   const records=data.registros||[];hist=records.map(o=>({...o,p:o.placa,c:o.cliente_nome,pending:['PENDENTE','REVISAO_ADMINISTRATIVA'].includes(o.status_conferencia)}));
+   const allRecords=data.registros||[],records=allRecords.filter(o=>o.status_conferencia!=='SINCRONIZADA_ERP');hist=records.map(o=>({...o,p:o.placa,c:customerName(o),pending:['PENDENTE','REVISAO_ADMINISTRATIVA'].includes(o.status_conferencia)}));
    home.replaceChildren();document.getElementById('pend').textContent=hist.filter(o=>o.pending).length;
-   historyStatus.textContent=records.length?'':'Nenhuma vistoria enviada por este usuário.';
-   if(records.length){const heading=el('div');heading.className='operator-history-heading';heading.append(el('h2','Vistorias enviadas'),el('span',records.length+(records.length===1?' ordem':' ordens')));home.append(heading)}
+   historyStatus.textContent=records.length?'':'Nenhuma vistoria aguardando acompanhamento. As sincronizadas podem ser consultadas no Relatório Diário.';
+   if(records.length){const heading=el('div');heading.className='operator-history-heading';heading.append(el('h2','Vistorias em acompanhamento'),el('span',records.length+(records.length===1?' ordem':' ordens')));home.append(heading)}
    for(const o of records){
     const card=el('article');card.className='operator-order-card';card.dataset.os=o.id_interno;
     const top=el('div');top.className='operator-order-top';const date=el('time',o.enviada_em?new Date(o.enviada_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'');if(o.enviada_em)date.dateTime=o.enviada_em;top.append(statusBadge(o),date);card.append(top);
-    const customer=el('h3',o.cliente_nome);customer.className='operator-order-customer';card.append(customer);
+    const customer=el('h3',customerName(o));customer.className='operator-order-customer';card.append(customer);
     const car=el('div');car.className='operator-order-vehicle';const plate=el('strong',o.placa||'—');plate.className='operator-order-plate';const model=el('span',vehicle(o));model.className='operator-order-model';car.append(plate,model);card.append(car);
     const services=el('div');services.className='operator-order-services';const serviceLabel=el('span','Serviço'+((o.servicos?.length||0)>1?'s':''));serviceLabel.className='operator-order-label';services.append(serviceLabel);for(const s of o.servicos||[])services.append(el('p',s.nome||'Serviço'));card.append(services);
     const bottom=el('div');bottom.className='operator-order-bottom';const amount=el('div'),label=el('span','Total da vistoria'),value=el('strong',money(o.total_centavos));label.className='operator-order-label';value.className='operator-order-total';amount.append(label,value);const button=el('button','Ver resumo');button.type='button';button.className='operator-order-open';button.onclick=()=>summary(o);bottom.append(amount,button);card.append(bottom);home.append(card);
    }
-   if(requestId&&records.some(o=>o.solicitacao_id===requestId)){active=false;await removeDraft();show('home');historyStatus.textContent='O envio anterior foi recebido. A OS está no acompanhamento; não é necessário reenviá-la.'}
-   return records;
+   if(requestId&&allRecords.some(o=>o.solicitacao_id===requestId)){active=false;await removeDraft();show('home');historyStatus.textContent='O envio anterior foi recebido. Não é necessário reenviá-lo; consulte o acompanhamento ou o Relatório Diário.'}
+   return allRecords;
   }catch(_){historyStatus.textContent='Sem conexão para atualizar. A lista anterior e o rascunho foram preservados.'}finally{refresh.disabled=false}
  }
  refresh.onclick=async()=>{await checkpoint();await refreshHistory()};
